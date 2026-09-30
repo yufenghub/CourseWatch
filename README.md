@@ -28,8 +28,6 @@ Android 手机和手表课程表
 
 ## 手机端
 
-下面四张图由连接电脑的 Android 手机通过 ADB 截取。
-
 <table>
   <tr><th>今天</th><th>周课表</th></tr>
   <tr>
