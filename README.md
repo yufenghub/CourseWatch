@@ -116,7 +116,7 @@ Android 手机和手表课程表
 - **USB：** 双击 `tools/CourseWatchManager.bat`，导入、导出或编辑手表课表。
 - **课表格式：** 见 [schedule.example.md](schedule.example.md)，手表使用 Markdown 保存课程。
 
-Wi-Fi 接收使用局域网 HTTP，仅在接收页打开时运行；传完退出接收页。首次启动没有预置课程。USB 充电页面盖住课表时，需在手表上点一下屏幕。
+Wi-Fi 接收使用局域网 HTTP，仅在接收页打开时运行；传完退出接收页。首次启动没有预置课程。
 
 ## 源码构建
 
