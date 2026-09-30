@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="109dp" android:minHeight="115dp"
+    android:targetCellWidth="2" android:targetCellHeight="2"
+    android:updatePeriodMillis="1800000"
+    android:initialLayout="@layout/course_widget"
+    android:previewLayout="@layout/course_widget"
+    android:previewImage="@drawable/widget_preview_22"
+    android:resizeMode="none"
+    android:widgetCategory="home_screen" />
