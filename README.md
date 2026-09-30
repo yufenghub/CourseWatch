@@ -8,7 +8,7 @@ Android 手机和手表课程表
 
 手机管理课程，蓝牙或 Wi-Fi 发到手表，上课前提醒。
 
-[下载安装](https://github.com/yufenghub/CourseWatch/releases/latest) · [手机功能](#手机端) · [手表功能](#手表端) · [发送课表](#发送课表) · [源码构建](#源码构建)
+[下载安装](https://github.com/yufenghub/CourseWatch/releases/latest) · [手机功能](#手机端) · [手表功能](#手表端) · [发送课表](#发送课表)
 
 </div>
 
@@ -118,29 +118,8 @@ Android 手机和手表课程表
 
 Wi-Fi 接收使用局域网 HTTP，仅在接收页打开时运行；传完退出接收页。首次启动没有预置课程。
 
-## 源码构建
-
-| 目录 | 内容 |
-| --- | --- |
-| `app/` | Android 手表端，Java |
-| `phone_flutter/` | 当前 Android 手机端，Flutter + 原生小组件、蓝牙与通知 |
-| `phone/` | 早期 Android 蓝牙传输器，保留协议实现 |
-| `tools/` | Windows 安装、USB 管理和浏览器课表编辑工具 |
-| `docs/images/` | 实机截图和图标 |
-
-需要 JDK 17、Android SDK；手机端还需要与 `phone_flutter/pubspec.yaml` 匹配的 Flutter。SDK 路径配置在本机 `local.properties`，不提交到仓库。
-
-```powershell
-# 手表端，在仓库根目录执行
-.\gradlew.bat :app:assembleDebug
-
-# 手机端
-cd phone_flutter
-flutter pub get
-flutter test
-flutter build apk --release --split-per-abi
-```
-
-手表 APK 在 `app/build/outputs/apk/debug/`；手机 APK 在 `phone_flutter/build/app/outputs/flutter-apk/`。ARM64 用于常见 Android 手机，x86_64 用于 MuMu 等模拟器。当前发布包使用开发签名。
-
 界面和功能设计参考 [时光课程表](https://github.com/ShiGuangSchedule/shiguangschedule)。
+
+## 许可证
+
+[MIT](LICENSE)。第三方依赖保留各自许可证；ADB 的许可说明见 [NOTICE](tools/portable/NOTICE.txt)。
