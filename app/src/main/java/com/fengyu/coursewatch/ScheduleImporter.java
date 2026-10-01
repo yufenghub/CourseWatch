@@ -330,16 +330,13 @@ public final class ScheduleImporter {
                 .apply();
 
         // Reload data
+        ScheduleFileStore.invalidate();
         ScheduleFileStore.load(context);
+        UserSettings.acceptImportedDefaults(context);
 
         // Reschedule notifications
         ReminderReceiver.createChannel(context);
         AlarmScheduler.rescheduleAll(context);
-
-        // Notify running activities & receivers
-        Intent intent = new Intent(ScheduleReloadReceiver.ACTION_RELOAD);
-        intent.setPackage(context.getPackageName());
-        context.sendBroadcast(intent);
 
         return true;
     }

@@ -4,6 +4,7 @@ import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.util.Log;
 
 import java.time.ZonedDateTime;
 import java.util.HashSet;
@@ -16,6 +17,7 @@ public final class AlarmScheduler {
     private AlarmScheduler() {}
 
     public static void rescheduleAll(Context context) {
+        if (AlarmRegistrationService.deferIfNeeded(context)) return;
         // First cancel every alarm that belonged to the previous version of schedule.md.
         String old = CourseStore.prefs(context).getString(KEY_SCHEDULED_IDS, "");
         if (old != null && !old.trim().isEmpty()) {
@@ -39,6 +41,7 @@ public final class AlarmScheduler {
     }
 
     public static void scheduleNext(Context context, Course course, boolean allowCatchUp) {
+        if (AlarmRegistrationService.deferIfNeeded(context)) return;
         AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (am == null) return;
 
@@ -52,16 +55,10 @@ public final class AlarmScheduler {
                 ZonedDateTime start = ScheduleUtils.classStart(context, course, week);
                 if (HolidayRules.isOffDay(context, start.toLocalDate())) continue;
                 if (hasReminded(context, course.id, start.toInstant().toEpochMilli())) continue;
-                ZonedDateTime trigger = start.minusMinutes(reminder);
-
-                if (trigger.isAfter(now.plusSeconds(20))) {
-                    selected = trigger;
-                    selectedClassStart = start;
-                    break;
-                }
-
-                if (allowCatchUp && start.isAfter(now) && !trigger.isAfter(now)) {
-                    selected = now.plusSeconds(3);
+                long trigger = AlarmTiming.triggerAt(now.toInstant().toEpochMilli(),
+                        start.toInstant().toEpochMilli(), reminder, allowCatchUp);
+                if (trigger > 0) {
+                    selected = java.time.Instant.ofEpochMilli(trigger).atZone(now.getZone());
                     selectedClassStart = start;
                     break;
                 }
@@ -80,11 +77,15 @@ public final class AlarmScheduler {
                 PendingIntent.FLAG_UPDATE_CURRENT
         );
 
-        am.setExactAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP,
-                selected.toInstant().toEpochMilli(),
-                pi
-        );
+        Intent show = new Intent(context, MainActivity.class);
+        show.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent showSchedule = PendingIntent.getActivity(context, 0, show,
+                PendingIntent.FLAG_UPDATE_CURRENT);
+        // A user-visible alarm-clock request avoids Doze batching. Older OPPO
+        // firmware additionally requires registration while the display is awake.
+        long triggerAt = selected.toInstant().toEpochMilli();
+        am.setAlarmClock(new AlarmManager.AlarmClockInfo(triggerAt, showSchedule), pi);
+        Log.i("CourseWatchAlarm", "Scheduled id=" + course.id + " at=" + triggerAt);
     }
 
     public static void cancel(Context context, int courseId) {

@@ -46,6 +46,11 @@ public class SettingsActivity extends Activity {
         root.addView(reminder, rowParams());
         root.addView(toggleRow("提醒震动", UserSettings.vibrate(this), false), rowParams());
         root.addView(toggleRow("提醒亮屏并置顶", UserSettings.wakeScreen(this), true), rowParams());
+        root.addView(actionRow("节假日提醒", UserSettings.holidayReminders(this) ? "开" : "关", v -> {
+            boolean enabled = !UserSettings.holidayReminders(this);
+            UserSettings.setHolidayReminders(this, enabled);
+            ((TextView) ((LinearLayout) v).getChildAt(1)).setText(enabled ? "开" : "关");
+        }), rowParams());
         root.addView(actionRow("Wi-Fi 接收课表", "›", v ->
                 startActivity(new Intent(this, ReceiveScheduleActivity.class))), rowParams());
         root.addView(actionRow("蓝牙接收课表", "›", v ->

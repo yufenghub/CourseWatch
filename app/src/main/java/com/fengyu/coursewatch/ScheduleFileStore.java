@@ -10,6 +10,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStreamReader;
+import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -27,6 +28,18 @@ import java.util.Locale;
 public final class ScheduleFileStore {
     public static final String FILE_NAME = "schedule.md";
     private static final int DEFAULT_REMINDER = 10;
+    private static Snapshot cached;
+    private static String cachedPath;
+    private static long cachedLength;
+
+    public static synchronized void invalidate() { cached = null; }
+
+    private static Snapshot remember(File file, Snapshot snapshot) {
+        cachedPath = file.getAbsolutePath();
+        cachedLength = file.length();
+        cached = snapshot;
+        return snapshot;
+    }
 
     public static final class Snapshot {
         public final List<Course> courses;
@@ -65,9 +78,11 @@ public final class ScheduleFileStore {
         writeText(f, template);
     }
 
-    public static Snapshot load(Context context) {
+    public static synchronized Snapshot load(Context context) {
         ensureExists(context);
         File f = file(context);
+        if (cached != null && f.getAbsolutePath().equals(cachedPath)
+                && f.lastModified() == cached.modifiedAt && f.length() == cachedLength) return cached;
         String semesterStart = ScheduleUtils.defaultMonday();
         int reminder = DEFAULT_REMINDER;
         boolean skipHolidays = false;
@@ -92,13 +107,12 @@ public final class ScheduleFileStore {
                         .putString("semester_start", jsonSnap.semesterStart)
                         .putInt("reminder_minutes", jsonSnap.reminderMinutes)
                         .apply();
-                return jsonSnap;
+                return remember(f, jsonSnap);
             }
         }
 
         // Markdown parser
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(
-                new FileInputStream(f), StandardCharsets.UTF_8))) {
+        try (BufferedReader reader = new BufferedReader(new StringReader(content))) {
             String line;
             boolean inFrontMatter = false;
             boolean frontMatterSeen = false;
@@ -237,7 +251,7 @@ public final class ScheduleFileStore {
                 .apply();
         HolidayRules.save(context, skipHolidays, holidayOffDates);
 
-        return new Snapshot(courses, semesterStart, reminder, f.lastModified());
+        return remember(f, new Snapshot(courses, semesterStart, reminder, f.lastModified()));
     }
 
     private static Snapshot parseJsonContent(Context context, String jsonText, long modifiedAt) {
@@ -385,5 +399,6 @@ public final class ScheduleFileStore {
         }
 
         writeText(file(context), sb.toString());
+        invalidate();
     }
 }

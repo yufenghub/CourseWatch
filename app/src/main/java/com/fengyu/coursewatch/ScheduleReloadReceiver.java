@@ -13,7 +13,9 @@ public class ScheduleReloadReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
         if (intent != null && ACTION_RELOAD.equals(intent.getAction())) {
+            ScheduleFileStore.invalidate();
             ScheduleFileStore.load(context);
+            UserSettings.acceptImportedDefaults(context);
             ReminderReceiver.createChannel(context);
             AlarmScheduler.rescheduleAll(context);
         }

@@ -82,9 +82,7 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
-        Intent stop = new Intent(this, ReminderWindowService.class);
-        stop.setAction(ReminderWindowService.ACTION_STOP);
-        startService(stop);
+        stopService(new Intent(this, ReminderWindowService.class));
         super.onBackPressed();
     }
 

@@ -12,6 +12,7 @@ import android.os.Build;
 import android.os.PowerManager;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.util.Log;
 
 public class ReminderReceiver extends BroadcastReceiver {
     public static final String CHANNEL_ID = "course_reminders";
@@ -53,10 +54,7 @@ public class ReminderReceiver extends BroadcastReceiver {
             }
         }
         if (wakeScreen) {
-            Intent window = new Intent(context, ReminderWindowService.class);
-            window.putExtra(ReminderWindowService.EXTRA_UNTIL,
-                    System.currentTimeMillis() + 5000L);
-            context.startService(window);
+            ReminderWindowService.start(context, System.currentTimeMillis() + 5000L);
             try {
                 PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
                 if (pm != null) {
@@ -80,8 +78,6 @@ public class ReminderReceiver extends BroadcastReceiver {
             AlarmScheduler.scheduleNext(context, course, false);
             return;
         }
-        AlarmScheduler.recordReminder(context, id, classStart);
-
         createChannel(context);
 
         Intent open = new Intent(context, MainActivity.class);
@@ -117,13 +113,14 @@ public class ReminderReceiver extends BroadcastReceiver {
         Notification notification = builder.build();
 
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (nm != null) nm.notify(id, notification);
+        if (nm != null) {
+            nm.notify(id, notification);
+            AlarmScheduler.recordReminder(context, id, classStart);
+        }
+        Log.i("CourseWatchAlarm", "Delivered id=" + id + " classStart=" + classStart);
 
         if (wakeScreen) {
-            Intent window = new Intent(context, ReminderWindowService.class);
-            window.putExtra(ReminderWindowService.EXTRA_UNTIL,
-                    intent.getLongExtra("class_start_at", System.currentTimeMillis()));
-            context.startService(window);
+            ReminderWindowService.start(context, classStart);
             try {
                 PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
                 if (pm != null) {
