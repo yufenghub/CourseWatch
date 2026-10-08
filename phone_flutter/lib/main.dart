@@ -951,7 +951,7 @@ class LessonCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 5),
                   Text(
-                    '${lesson.start}—${lesson.end} · ${lesson.weeks} 周',
+                    '${lesson.start}—${lesson.end} · ${formatWeeks(lesson.weeks)} 周',
                     style: TextStyle(
                       color: lessonAccents[index],
                       fontSize: 12,

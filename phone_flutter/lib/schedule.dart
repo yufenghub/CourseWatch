@@ -359,6 +359,34 @@ bool occursInWeek(String source, int week) {
   return false;
 }
 
+/// Compact week lists without adding missing weeks or changing parity rules.
+String formatWeeks(String source) {
+  final ranges = <(int, int)>[];
+  final pattern = RegExp(r'^(\d+)\s*(?:-\s*(\d+))?$');
+  for (final token in source.split(RegExp(r'[,，、]'))) {
+    final match = pattern.firstMatch(token.trim());
+    // Keep existing odd/even expressions and unrecognized input intact.
+    if (match == null) return source;
+    final start = int.parse(match.group(1)!);
+    final end = int.parse(match.group(2) ?? match.group(1)!);
+    if (start < 1 || end < start) return source;
+    ranges.add((start, end));
+  }
+  ranges.sort((a, b) => a.$1.compareTo(b.$1));
+  final result = <String>[];
+  var (start, end) = ranges.first;
+  for (final range in ranges.skip(1)) {
+    if (range.$1 <= end + 1) {
+      if (range.$2 > end) end = range.$2;
+    } else {
+      result.add(start == end ? '$start' : '$start-$end');
+      (start, end) = range;
+    }
+  }
+  result.add(start == end ? '$start' : '$start-$end');
+  return result.join(',');
+}
+
 Schedule parseScheduleFile(String content) {
   final trimmed = content.trim();
   if (trimmed.startsWith('{') || trimmed.startsWith('[')) {

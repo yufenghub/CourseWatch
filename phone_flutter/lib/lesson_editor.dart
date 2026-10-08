@@ -156,7 +156,7 @@ class _LessonEditorState extends State<LessonEditor> {
             ? '1-20(单)'
             : weekMode == 2
             ? '1-20(双)'
-            : (selectedWeeks.toList()..sort()).join(','),
+            : formatWeeks((selectedWeeks.toList()..sort()).join(',')),
         color: color,
       ),
     );
