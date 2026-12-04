@@ -1,0 +1,1071 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>OWC 手表课表</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --page: #f1f5f9;
+      --surface: #fff;
+      --input: #f8fafc;
+      --text: #142137;
+      --muted: #4b5b72;
+      --line: #c8d3e1;
+      --edge: #7b8aa0;
+      --action: #174eb3;
+      --on-action: #fff;
+      --focus: #174eb3;
+      --error: #b42318;
+      accent-color: var(--action);
+      font: 100%/1.55 system-ui, "Microsoft YaHei", sans-serif;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --page: #111827;
+        --surface: #182335;
+        --input: #111b2b;
+        --text: #eef4ff;
+        --muted: #b5c3d7;
+        --line: #3c4e68;
+        --edge: #8496b0;
+        --action: #a6c7ff;
+        --on-action: #102343;
+        --focus: #a6c7ff;
+        --error: #ffaaa3;
+      }
+    }
+
+    @supports (color: light-dark(white, black)) {
+      :root {
+        --page: light-dark(#f1f5f9, #111827);
+        --surface: light-dark(#fff, #182335);
+        --input: light-dark(#f8fafc, #111b2b);
+        --text: light-dark(#142137, #eef4ff);
+        --muted: light-dark(#4b5b72, #b5c3d7);
+        --line: light-dark(#c8d3e1, #3c4e68);
+        --edge: light-dark(#7b8aa0, #8496b0);
+        --action: light-dark(#174eb3, #a6c7ff);
+        --on-action: light-dark(#fff, #102343);
+        --focus: light-dark(#174eb3, #a6c7ff);
+        --error: light-dark(#b42318, #ffaaa3);
+      }
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--page); color: var(--text); overflow-wrap: anywhere; }
+    main { width: min(100% - 2rem, 66rem); margin: 2.5rem auto; }
+    header { margin-bottom: 1.5rem; }
+    h1, h2, p { margin: 0; }
+    h1 { font-size: clamp(1.9rem, 5vw, 2.8rem); line-height: 1.15; }
+    h2, legend { font-size: 1.15rem; font-weight: 700; }
+    header p, .hint, .status { color: var(--muted); }
+    header p { margin-top: .5rem; }
+    .layout, .stack { display: grid; gap: 1rem; min-width: 0; }
+    .layout { align-items: start; }
+    .panel {
+      min-width: 0;
+      border: 1px solid var(--line);
+      border-radius: .9rem;
+      padding: 1rem;
+      background: var(--surface);
+    }
+    .sync { border-top: .25rem solid var(--action); margin-bottom: 1rem; }
+    .actions, .checklist, .heading { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+    .heading { justify-content: space-between; }
+    .field { display: grid; align-content: start; gap: .25rem; min-width: 0; }
+    .fields { display: grid; gap: .75rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .wide { grid-column: 1 / -1; }
+    fieldset { margin: 0; min-width: 0; border: 1px solid var(--line); border-radius: .65rem; padding: .75rem; }
+    legend { padding: 0 .3rem; max-width: 100%; }
+    input, textarea, select, button {
+      font: inherit;
+      font-size: max(1rem, 1em);
+      min-height: 48px;
+      border: 1px solid var(--edge);
+      border-radius: .5rem;
+      padding: .55rem .7rem;
+      color: var(--text);
+      background: var(--input);
+    }
+    input:not([type="checkbox"]), textarea, select { width: 100%; min-width: 0; }
+    textarea { resize: vertical; }
+    input::file-selector-button {
+      font: inherit;
+      min-height: 48px;
+      margin-right: .5rem;
+      cursor: pointer;
+    }
+    input[type="file"] { padding-block: .25rem; }
+    .check { display: flex; align-items: center; gap: .4rem; min-height: 48px; }
+    .check input { width: 1.2rem; margin: 0; }
+    .check label { min-height: 48px; display: inline-flex; align-items: center; cursor: pointer; }
+    button { cursor: pointer; font-weight: 650; }
+    button.primary { background: var(--action); color: var(--on-action); border-color: var(--action); }
+    button:disabled { opacity: .55; cursor: default; }
+    button:not(:disabled):hover { text-decoration: underline; }
+    button:not(:disabled):active { filter: brightness(.9); }
+    :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+    :user-invalid { border-color: var(--error); }
+    .status[data-error], .delete { color: var(--error); }
+    .status { min-height: 1.55em; }
+    .course-footer { display: flex; justify-content: flex-end; margin-top: .75rem; }
+    progress { width: 100%; height: .65rem; display: block; }
+    @media (min-width: 52rem) {
+      .layout { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+      .panel { padding: 1.25rem; }
+    }
+    @media (max-width: 23rem) {
+      .fields { grid-template-columns: minmax(0, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>OWC 手表课表</h1>
+      <p>为 OPPO Watch 2 导入、编辑和同步课表</p>
+    </header>
+
+    <section class="panel stack sync" aria-labelledby="sync-title">
+      <h2 id="sync-title">蓝牙同步</h2>
+      <p class="hint" id="bluetooth-help"></p>
+      <div class="actions">
+        <button id="connect" class="primary" type="button" disabled>连接手表</button>
+        <button id="send" type="button" disabled>发送课表到手表</button>
+        <button id="test" type="button" disabled>发送测试提醒</button>
+        <button id="disconnect" type="button" disabled>断开</button>
+      </div>
+      <progress id="progress" aria-label="课表传输进度" max="100" value="0"></progress>
+      <p id="sync-status" class="status" role="status" aria-live="polite"></p>
+    </section>
+
+    <div class="layout">
+      <form id="import-form" class="panel stack" aria-labelledby="import-title">
+        <h2 id="import-title">导入与导出</h2>
+        <p class="hint" id="formats">支持 WakeUp 课程表、iCalendar、OWC / CourseWatch JSON、Markdown 和 CSV。导入会替换当前课表。</p>
+        <div class="field">
+          <label for="source-file">选择文件</label>
+          <input id="source-file" type="file" accept=".wakeup_schedule,.ics,.json,.md,.markdown,.csv,.txt" aria-describedby="formats">
+        </div>
+        <div class="field">
+          <label for="source-text">或粘贴课表文本</label>
+          <textarea id="source-text" rows="6" spellcheck="false"></textarea>
+        </div>
+        <div class="actions">
+          <button class="primary" type="submit">导入课表</button>
+          <button id="export-json" type="button">导出 OWC JSON</button>
+          <button id="export-md" type="button">导出 Markdown</button>
+        </div>
+        <p id="import-status" class="status" role="status" aria-live="polite"></p>
+      </form>
+
+      <form id="editor" class="panel stack" aria-labelledby="editor-title">
+        <div class="heading">
+          <h2 id="editor-title">课表编辑</h2>
+          <span id="draft-status" class="hint"></span>
+        </div>
+        <div class="field">
+          <label for="semester-start">学期开始日期</label>
+          <input id="semester-start" type="date" min="0001-01-01" max="9999-12-31" required>
+        </div>
+        <fieldset class="stack">
+          <legend>手表提醒</legend>
+          <div class="fields">
+            <div class="field">
+              <label for="leadMinutes">提前提醒分钟（提醒时段内亮屏自动显示）</label>
+              <input id="leadMinutes" type="number" min="0" max="180" step="1" required>
+            </div>
+          </div>
+          <div class="checklist">
+            <div class="check"><input id="vibrate" type="checkbox"><label for="vibrate">震动</label></div>
+            <div class="check"><input id="showRoom" type="checkbox"><label for="showRoom">显示教室</label></div>
+            <div class="check"><input id="showCountdown" type="checkbox"><label for="showCountdown">显示倒计时</label></div>
+            <div class="check"><input id="showWeek" type="checkbox"><label for="showWeek">显示周次</label></div>
+            <div class="check"><input id="skipHolidays" type="checkbox"><label for="skipHolidays">节假日跳课</label></div>
+          </div>
+        </fieldset>
+        <div class="heading">
+          <h2 id="course-count">课程</h2>
+          <button id="add-course" type="button">添加课程</button>
+        </div>
+        <p id="empty" class="hint">请导入课表或添加课程。</p>
+        <div id="courses" class="stack" aria-labelledby="course-count"></div>
+      </form>
+    </div>
+  </main>
+
+  <template id="course-template">
+    <fieldset class="course">
+      <legend></legend>
+      <div class="fields">
+        <div class="field wide"><label>课程名称</label><textarea data-key="n" rows="1" required></textarea></div>
+        <div class="field"><label>教室</label><textarea data-key="r" rows="1"></textarea></div>
+        <div class="field"><label>老师</label><textarea data-key="t" rows="1"></textarea></div>
+        <div class="field">
+          <label>星期</label>
+          <select data-key="d" required>
+            <option value="1">星期一</option><option value="2">星期二</option>
+            <option value="3">星期三</option><option value="4">星期四</option>
+            <option value="5">星期五</option><option value="6">星期六</option>
+            <option value="7">星期日</option>
+          </select>
+        </div>
+        <div class="field"><label>周次</label><input data-key="w" type="text" placeholder="如 1-16(单)" required></div>
+        <div class="field"><label>开始时间</label><input data-key="s" type="time" required></div>
+        <div class="field"><label>结束时间</label><input data-key="e" type="time" required></div>
+      </div>
+      <div class="course-footer"><button class="delete" type="button">删除课程</button></div>
+    </fieldset>
+  </template>
+
+  <script>
+  "use strict";
+
+  // Schedule formats shared with the watch.
+  const defaults = {
+    leadMinutes: 10, vibrate: true, showRoom: false,
+    showCountdown: false, showWeek: false, skipHolidays: true
+  };
+  const firstValue = (object, ...keys) => {
+    for (const key of keys) {
+      if (Object.prototype.hasOwnProperty.call(object, key) && object[key] != null) {
+        return String(object[key]);
+      }
+    }
+    return undefined;
+  };
+  const asInt = value => /^[+-]?\d+$/.test(value ?? "") && Number.isSafeInteger(Number(value))
+    ? Number(value) : undefined;
+  const asInt32 = value => {
+    const number = asInt(value);
+    return number >= -2147483648 && number <= 2147483647 ? number : undefined;
+  };
+  const pad = value => String(value).padStart(2, "0");
+  const formatTime = value => pad(Math.floor(value / 60)) + ":" + pad(value % 60);
+
+  function minutes(value, allowNumber = false) {
+    const numeric = allowNumber ? asInt(value) : undefined;
+    if (numeric >= 0 && numeric <= 1439) return numeric;
+    const match = /^(\d{1,2}):(\d{2})$/.exec(String(value ?? "").trim());
+    if (match && Number(match[1]) < 24 && Number(match[2]) < 60) {
+      return Number(match[1]) * 60 + Number(match[2]);
+    }
+    throw new Error("无效的课程时间「" + (value ?? "") + "」");
+  }
+
+  const weekdays = [
+    ["一", "mon", "monday"], ["二", "tue", "tues", "tuesday"],
+    ["三", "wed", "wednesday"], ["四", "thu", "thur", "thurs", "thursday"],
+    ["五", "fri", "friday"], ["六", "sat", "saturday"], ["日", "天", "sun", "sunday"]
+  ];
+
+  function weekday(value) {
+    const day = String(value ?? "").trim().toLowerCase().replace(/^(星期|礼拜|周|週)/, "");
+    if (/^[1-7]$/.test(day)) return Number(day);
+    const index = weekdays.findIndex(names => names.includes(day));
+    if (index >= 0) return index + 1;
+    throw new Error("无效的星期「" + (value ?? "") + "」");
+  }
+
+  function courseColor(value) {
+    const color = String(value ?? "").trim();
+    if (/^#[a-f\d]{6}$/i.test(color)) return Number("0xff" + color.slice(1)) | 0;
+    if (/^#[a-f\d]{8}$/i.test(color)) return Number("0x" + color.slice(1)) | 0;
+    if (!/^[+-]?\d+$/.test(color)) return 0;
+    if (typeof BigInt === "function") {
+      const number = BigInt(color);
+      if (number >= BigInt("-9223372036854775808") && number <= BigInt("9223372036854775807")) {
+        return Number(BigInt.asIntN(32, number));
+      }
+      return 0;
+    }
+    return Number(color) | 0;
+  }
+
+  function checkDate(value) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000")) {
+      throw new Error("学期开始日期应为 YYYY-MM-DD");
+    }
+    const date = new Date(value + "T00:00:00Z");
+    if (!Number.isFinite(+date) || date.toISOString().slice(0, 10) !== value) {
+      throw new Error("无效的学期开始日期「" + value + "」");
+    }
+    return +date;
+  }
+
+  function parseConfig(root) {
+    const cfg = [root.cfg, root.config].find(value => value && typeof value === "object" && !Array.isArray(value));
+    if (cfg) {
+      const config = { ...defaults };
+      for (const [key, fallback] of Object.entries(defaults)) {
+        const value = cfg[key];
+        if (typeof fallback === "number") {
+          if ((typeof value === "number" || typeof value === "string" && value.trim()) &&
+              Number.isFinite(Number(value))) {
+            config[key] = Math.min(2147483647, Math.max(-2147483648, Math.trunc(Number(value))));
+          }
+        } else if (/^(true|false)$/i.test(String(value))) {
+          config[key] = String(value).toLowerCase() === "true";
+        }
+      }
+      return config;
+    }
+    const lead = asInt32(root.reminder_minutes);
+    return lead === undefined ? undefined : { ...defaults, leadMinutes: Math.min(180, Math.max(0, lead)) };
+  }
+
+  function parseOwc(value, fallback) {
+    const root = Array.isArray(value) ? { courses: value } : value;
+    if (!root || !Array.isArray(root.courses)) throw new Error("JSON 中缺少 courses 课程数组");
+    const courses = root.courses.map((course, index) => {
+      try {
+        if (!course || typeof course !== "object" || Array.isArray(course)) throw new Error("课程应为对象");
+        const field = (...keys) => firstValue(course, ...keys);
+        const d = asInt(field("d", "weekday", "day"));
+        const n = field("n", "name", "courseName");
+        if (n === undefined) throw new Error("缺少课程名称");
+        if (!(d >= 1 && d <= 7)) throw new Error("星期应为 1–7");
+        return {
+          id: field("id") ?? "course-" + (index + 1), n,
+          r: field("r", "room") ?? "", t: field("t", "teacher") ?? "", d,
+          s: minutes(field("s", "startMin", "start", "startTime"), true),
+          e: minutes(field("e", "endMin", "end", "endTime"), true),
+          w: field("w", "weeks") ?? "1-20", c: courseColor(field("c", "color"))
+        };
+      } catch (error) {
+        throw new Error("第 " + (index + 1) + " 条课程：" + error.message);
+      }
+    });
+    const dates = key => Array.isArray(root[key]) ? [...new Set(root[key].map(String))] : [];
+    return {
+      semesterStart: firstValue(root, "semesterStart", "semester_start") ?? fallback,
+      courses, holidays: dates("holidays"), workdays: dates("workdays"), cfg: parseConfig(root)
+    };
+  }
+
+  function parseWakeUp(lines, fallback) {
+    const [, slotList, settings, definitionList, instances] = lines;
+    const slots = new Map(slotList.map(slot => [asInt(slot.node), slot]));
+    const definitions = new Map(definitionList.map(def => [String(def.id), def]));
+    const courses = instances.map((item, index) => {
+      const def = definitions.get(String(item.id));
+      const start = asInt(item.startNode);
+      const step = asInt(item.step);
+      const startWeek = asInt(item.startWeek);
+      const endWeek = asInt(item.endWeek);
+      const first = slots.get(start);
+      const last = slots.get(start + step - 1);
+      if (item.id == null || def?.courseName == null || !first || !last ||
+          !(step > 0) || startWeek === undefined || endWeek === undefined) {
+        throw new Error("WakeUp 第 " + (index + 1) + " 条课程的定义、节次或周次无效");
+      }
+      const parity = Number(item.type) === 1 ? "(单)" : Number(item.type) === 2 ? "(双)" : "";
+      return {
+        id: item.id + "-" + (index + 1), n: String(def.courseName),
+        r: String(item.room ?? ""), t: String(item.teacher ?? ""), d: weekday(item.day),
+        s: minutes(first.startTime), e: minutes(last.endTime),
+        w: startWeek + "-" + endWeek + parity, c: courseColor(def.color)
+      };
+    });
+    return { semesterStart: String(settings.startDate ?? fallback), courses };
+  }
+
+  const dayMs = 86400000;
+  const weekMs = 7 * dayMs;
+
+  function icsTime(value) {
+    const match = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z)?$/.exec(value);
+    if (!match) throw new Error("无效的 iCalendar 时间「" + value + "」");
+    const [, y, m, d, h, min, s, utc] = match;
+    const date = checkDate(y + "-" + m + "-" + d);
+    if (+h > 23 || +min > 59 || +s > 59) throw new Error("无效的 iCalendar 时间「" + value + "」");
+    const civilTime = date + (+h * 3600 + +min * 60 + +s) * 1000;
+    // Use a civil-time timeline so adding a week preserves local wall-clock time.
+    return utc ? civilTime - new Date(civilTime).getTimezoneOffset() * 60000 : civilTime;
+  }
+
+  const icsWeekday = time => new Date(time).getUTCDay() || 7;
+  const icsMinute = time => Math.floor(((time % dayMs + dayMs) % dayMs) / 60000);
+  const icsUnescape = value => value.replace(/\\([nN\\,;])/g, (_, char) =>
+    char.toLowerCase() === "n" ? "\n" : char);
+
+  function icsWeeks(fields, start, semester) {
+    const weekOf = time => Math.floor((Math.floor(time / dayMs) * dayMs - semester) / weekMs) + 1;
+    const first = weekOf(start);
+    const rule = new Map((fields.get("RRULE")?.[0] ?? "").split(";").map(part => {
+      const [key, value] = part.split("=");
+      return [key.toUpperCase(), value];
+    }));
+    const untilValue = rule.get("UNTIL");
+    let until = Infinity;
+    if (untilValue) {
+      until = /^\d{8}$/.test(untilValue) ? icsTime(untilValue + "T235959") : icsTime(untilValue);
+    }
+    const interval = Math.max(1, asInt32(rule.get("INTERVAL")) ?? 1);
+    const count = asInt32(rule.get("COUNT")) ?? Infinity;
+    const weekly = rule.get("FREQ")?.toUpperCase() === "WEEKLY";
+    const weeks = new Set();
+    for (let week = 1; week <= 30; ++week) {
+      const offset = week - first;
+      if (offset === 0 || (weekly && offset > 0 && offset % interval === 0 &&
+          offset / interval < count && start + offset * weekMs <= until)) {
+        weeks.add(week);
+      }
+    }
+    for (const list of fields.get("RDATE") ?? []) {
+      for (const value of list.split(",")) {
+        const time = icsTime(value);
+        const week = weekOf(time);
+        if (week >= 1 && week <= 30 && (time - start) % weekMs === 0) weeks.add(week);
+      }
+    }
+    return weeks;
+  }
+
+  function parseIcs(source, fallback) {
+    const timed = [];
+    let fields = null;
+    for (const line of source.replace(/\r\n?/g, "\n").replace(/\n[ \t]/g, "").split("\n")) {
+      if (line.toUpperCase() === "BEGIN:VEVENT") {
+        fields = new Map();
+      } else if (line.toUpperCase() === "END:VEVENT") {
+        const start = fields?.get("DTSTART")?.[0];
+        const end = fields?.get("DTEND")?.[0];
+        if (start?.includes("T") && end?.includes("T")) {
+          timed.push({ fields, start: icsTime(start), end: icsTime(end) });
+        }
+        fields = null;
+      } else if (fields && line.includes(":")) {
+        const colon = line.indexOf(":");
+        const key = line.slice(0, colon).split(";")[0].toUpperCase();
+        if (!fields.has(key)) fields.set(key, []);
+        fields.get(key).push(line.slice(colon + 1));
+      }
+    }
+    if (!timed.length) throw new Error("iCalendar 中没有带开始和结束时间的课程");
+    let semesterStart = fallback;
+    if (!semesterStart) {
+      const earliest = timed.reduce((first, event) => Math.min(first, event.start), Infinity);
+      const monday = (Math.floor(earliest / dayMs) - icsWeekday(earliest) + 1) * dayMs;
+      semesterStart = new Date(monday).toISOString().slice(0, 10);
+    }
+    const semester = checkDate(semesterStart);
+    const merged = new Map();
+    timed.forEach(({ fields, start, end }, index) => {
+      const weeks = icsWeeks(fields, start, semester);
+      if (!weeks.size) return;
+      const value = key => icsUnescape(fields.get(key)?.[0] ?? "");
+      const n = value("SUMMARY");
+      const r = value("LOCATION");
+      const t = value("DESCRIPTION");
+      const d = icsWeekday(start);
+      const s = icsMinute(start);
+      const e = icsMinute(end);
+      const key = JSON.stringify([n, r, t, d, s, e]);
+      if (!merged.has(key)) {
+        const id = fields.has("UID") ? value("UID") : "course-" + (index + 1);
+        merged.set(key, { id, n, r, t, d, s, e, weeks: new Set() });
+      }
+      for (const week of weeks) merged.get(key).weeks.add(week);
+    });
+    if (!merged.size) throw new Error("学期开始后的 30 周内没有可导入的课程，请检查学期开始日期");
+    const courses = [...merged.values()].map(({ weeks, ...course }) => ({
+      ...course, w: [...weeks].sort((a, b) => a - b).join(",")
+    }));
+    return { semesterStart, courses };
+  }
+
+  function csvRows(source) {
+    const rows = [];
+    let row = [];
+    let cell = "";
+    let quoted = false;
+    for (let i = 0; i < source.length; ++i) {
+      const char = source[i];
+      if (quoted) {
+        if (char !== '"') cell += char;
+        else if (source[i + 1] === '"') {
+          cell += '"';
+          ++i;
+        } else quoted = false;
+      } else if (char === '"' && !cell) {
+        quoted = true;
+      } else if (char === "," || char === "\r" || char === "\n") {
+        row.push(cell);
+        cell = "";
+        if (char !== ",") {
+          rows.push(row);
+          row = [];
+          if (char === "\r" && source[i + 1] === "\n") ++i;
+        }
+      } else cell += char;
+    }
+    if (quoted) throw new Error("CSV 中有未闭合的引号");
+    if (row.length || cell) rows.push([...row, cell]);
+    return rows;
+  }
+
+  const tableHeaders = {
+    n: ["课程", "课程名称", "课名", "name", "course", "coursename"],
+    d: ["星期", "周几", "weekday", "day"],
+    s: ["开始", "开始时间", "start", "starttime"],
+    e: ["结束", "结束时间", "end", "endtime"],
+    r: ["地点", "教室", "room", "location"],
+    t: ["老师", "教师", "teacher"],
+    w: ["周次", "周数", "weeks"]
+  };
+
+  function tableCourses(rows) {
+    const headers = (rows[0] ?? []).map(cell => cell.trim().toLowerCase().replace(/[_ ]/g, ""));
+    const columns = Object.fromEntries(Object.entries(tableHeaders).map(([key, names]) =>
+      [key, headers.findIndex(header => names.includes(header))]));
+    if (["n", "d", "s", "e"].some(key => columns[key] < 0)) {
+      throw new Error("表格须包含课程、星期、开始和结束四列");
+    }
+    return rows.slice(1).filter(row => row.some(cell => cell.trim())).map((row, index) => {
+      const cell = key => (row[columns[key]] ?? "").trim();
+      try {
+        return {
+          id: "course-" + (index + 1), n: cell("n"), r: cell("r"), t: cell("t"),
+          d: weekday(cell("d")), s: minutes(cell("s")), e: minutes(cell("e")), w: cell("w") || "1-20"
+        };
+      } catch (error) {
+        throw new Error("第 " + (index + 1) + " 条课程：" + error.message);
+      }
+    });
+  }
+
+  function markdownCells(line) {
+    const row = line.trim().replace(/^\|/, "");
+    const cells = [];
+    let cell = "";
+    let trailing = false;
+    for (let i = 0; i < row.length; ++i) {
+      const char = row[i];
+      trailing = false;
+      if (char === "\\" && /[\\|n]/.test(row[i + 1] ?? "")) {
+        const escaped = row[++i];
+        cell += escaped === "n" ? "\n" : escaped;
+      } else if (char === "|") {
+        cells.push(cell.trim());
+        cell = "";
+        trailing = true;
+      } else cell += char;
+    }
+    if (!trailing) cells.push(cell.trim());
+    return cells;
+  }
+
+  const isDivider = line => line.includes("|") &&
+    markdownCells(line).every(cell => /^:?-{3,}:?$/.test(cell));
+
+  function parseMarkdown(lines, fallback) {
+    const hasFrontmatter = lines[0].trim() === "---";
+    const frontEnd = hasFrontmatter ? lines.findIndex((line, i) => i > 0 && line.trim() === "---") : -1;
+    if (hasFrontmatter && frontEnd < 0) throw new Error("Markdown 文件头缺少结束标记");
+    const metadata = new Map();
+    for (const line of lines.slice(1, Math.max(1, frontEnd))) {
+      const colon = line.indexOf(":");
+      if (colon >= 0) {
+        metadata.set(line.slice(0, colon).trim(), line.slice(colon + 1).trim().replace(/^["']+|["']+$/g, ""));
+      }
+    }
+    const divider = lines.findIndex((line, index) => index > Math.max(0, frontEnd) && isDivider(line));
+    if (divider < 0) throw new Error("Markdown 中缺少课表表格");
+    const rows = [markdownCells(lines[divider - 1])];
+    for (let i = divider + 1; i < lines.length && lines[i].includes("|"); ++i) {
+      rows.push(markdownCells(lines[i]));
+    }
+    const lead = asInt32(metadata.get("reminder_minutes"));
+    return {
+      semesterStart: metadata.get("semester_start") ?? fallback,
+      cfg: lead === undefined ? undefined : { ...defaults, leadMinutes: lead },
+      courses: tableCourses(rows)
+    };
+  }
+
+  function parseSchedule(content, fallback) {
+    const source = content.trim();
+    if (!source) throw new Error("请选择课表文件或粘贴课表文本");
+    const lines = source.split(/\r\n?|\n/);
+    let schedule;
+    let format;
+    if (lines.length === 5 && lines.map(line => line.trimStart()[0]).join("") === "{[{[[") {
+      format = "WakeUp";
+      schedule = parseWakeUp(lines.map(line => JSON.parse(line)), fallback);
+    } else if (/^[{\[]/.test(source)) {
+      const json = JSON.parse(source);
+      if (Array.isArray(json) && json.length === 5 && Array.isArray(json[1]) &&
+          Array.isArray(json[3]) && Array.isArray(json[4])) {
+        format = "WakeUp";
+        schedule = parseWakeUp(json, fallback);
+      } else {
+        format = "OWC JSON";
+        schedule = parseOwc(json, fallback);
+      }
+    } else if (/^BEGIN:(VCALENDAR|VEVENT)\b/i.test(source)) {
+      format = "iCalendar";
+      schedule = parseIcs(source, fallback);
+    } else if (lines[0].trim() === "---" || lines.some(isDivider)) {
+      format = "Markdown";
+      schedule = parseMarkdown(lines, fallback);
+    } else {
+      format = "CSV";
+      schedule = { semesterStart: fallback, courses: tableCourses(csvRows(source)) };
+    }
+    if (schedule.semesterStart) checkDate(schedule.semesterStart);
+    return { ...schedule, format };
+  }
+
+  function exportMarkdown(schedule) {
+    const escape = value => String(value).replace(/\\/g, "\\\\").replace(/\|/g, "\\|")
+      .replace(/\r\n?|\n/g, "\\n");
+    return [
+      "---", "semester_start: " + schedule.semesterStart,
+      "reminder_minutes: " + schedule.cfg.leadMinutes, "---", "",
+      "| 课程 | 地点 | 老师 | 星期 | 开始 | 结束 | 周次 |",
+      "| --- | --- | --- | --- | --- | --- | --- |",
+      ...schedule.courses.map(course => "| " + [
+        course.n, course.r ?? "", course.t ?? "", course.d, formatTime(course.s), formatTime(course.e), course.w ?? "1-20"
+      ].map(escape).join(" | ") + " |"),
+      ""
+    ].join("\n");
+  }
+
+  // Editor and local draft.
+  const byId = id => document.getElementById(id);
+  const editor = byId("editor");
+  const semesterInput = byId("semester-start");
+  const courseList = byId("courses");
+  const courseTemplate = byId("course-template");
+  const configInputs = Object.keys(defaults).map(byId);
+  const importForm = byId("import-form");
+  const sourceFile = byId("source-file");
+  const sourceText = byId("source-text");
+  const importStatus = byId("import-status");
+  const draftStatus = byId("draft-status");
+  const draftKey = "owc.schedule.draft.v1";
+  const rowData = new WeakMap();
+  let rowSerial = 0;
+  let holidays = [];
+  let workdays = [];
+
+  function status(element, message, error = false) {
+    element.textContent = message;
+    element.toggleAttribute("data-error", error);
+  }
+
+  function readConfig() {
+    return Object.fromEntries(configInputs.map(input =>
+      [input.id, input.type === "checkbox" ? input.checked : input.value]));
+  }
+
+  function captureEditor() {
+    const courses = Array.from(courseList.children, row => ({
+      ...rowData.get(row),
+      ...Object.fromEntries(Array.from(row.querySelectorAll("[data-key]"), input =>
+        [input.dataset.key, input.value]))
+    }));
+    return { semesterStart: semesterInput.value, courses, holidays, workdays, cfg: readConfig() };
+  }
+
+  function saveDraft() {
+    try {
+      localStorage.setItem(draftKey, JSON.stringify(captureEditor()));
+      draftStatus.textContent = "草稿已保存在此浏览器";
+    } catch {
+      draftStatus.textContent = "浏览器无法保存草稿";
+    }
+  }
+
+  function updateCourseCount() {
+    const count = courseList.children.length;
+    byId("course-count").textContent = "课程（" + count + "）";
+    byId("empty").hidden = count > 0;
+  }
+
+  function updateCourseName(row) {
+    const name = row.querySelector('[data-key="n"]').value.trim();
+    row.querySelector("legend").textContent = name || "未命名课程";
+    row.querySelector(".delete").setAttribute("aria-label", "删除课程：" + (name || "未命名课程"));
+  }
+
+  function appendCourse(course) {
+    const row = courseTemplate.content.firstElementChild.cloneNode(true);
+    const serial = ++rowSerial;
+    rowData.set(row, { id: course.id, c: course.c ?? 0 });
+    for (const input of row.querySelectorAll("[data-key]")) {
+      const key = input.dataset.key;
+      const value = course[key];
+      input.id = "course-" + serial + "-" + key;
+      input.previousElementSibling.htmlFor = input.id;
+      input.value = input.type === "time" && typeof value === "number" ? formatTime(value) : value ?? "";
+    }
+    updateCourseName(row);
+    return row;
+  }
+
+  function showSchedule(schedule) {
+    semesterInput.value = schedule.semesterStart ?? "";
+    holidays = schedule.holidays ?? [];
+    workdays = schedule.workdays ?? [];
+    for (const input of configInputs) {
+      const value = schedule.cfg?.[input.id] ?? defaults[input.id];
+      if (input.type === "checkbox") input.checked = value;
+      else input.value = value;
+    }
+    const rows = document.createDocumentFragment();
+    for (const course of schedule.courses) rows.append(appendCourse(course));
+    courseList.replaceChildren(rows);
+    updateCourseCount();
+  }
+
+  function readDraft() {
+    try {
+      const raw = localStorage.getItem(draftKey);
+      if (!raw) return;
+      const draft = JSON.parse(raw);
+      if (!Array.isArray(draft?.courses)) throw new Error("Invalid draft");
+      showSchedule(draft);
+      draftStatus.textContent = "已恢复本地草稿";
+    } catch {
+      draftStatus.textContent = "浏览器无法读取草稿";
+    }
+  }
+
+  function wireSchedule() {
+    if (!editor.reportValidity()) throw new Error("请填写或修正编辑器中标记的字段");
+    const schedule = captureEditor();
+    checkDate(schedule.semesterStart);
+    const cfg = schedule.cfg;
+    cfg.leadMinutes = Number(cfg.leadMinutes);
+    const courses = schedule.courses.map(course => {
+      const { id, n, r, t, c } = course;
+      const w = course.w.trim();
+      return {
+        id, n, ...(r && { r }), ...(t && { t }), d: Number(course.d),
+        s: minutes(course.s), e: minutes(course.e), ...(w !== "1-20" && { w }),
+        ...(c && { c })
+      };
+    });
+    return {
+      v: 1, semesterStart: schedule.semesterStart, courses,
+      ...(holidays.length && { holidays }), ...(workdays.length && { workdays }), cfg
+    };
+  }
+
+  editor.addEventListener("submit", event => event.preventDefault());
+  editor.addEventListener("input", event => {
+    if (event.target.dataset.key === "n") updateCourseName(event.target.closest(".course"));
+    saveDraft();
+  });
+  byId("add-course").addEventListener("click", () => {
+    let id;
+    const existing = new Set(Array.from(courseList.children, row => rowData.get(row).id));
+    let suffix = rowSerial + 1;
+    do id = "owc-" + Date.now().toString(36) + "-" + suffix++;
+    while (existing.has(id));
+    const row = appendCourse({ id, d: 1, s: 480, e: 525, w: "1-20" });
+    courseList.append(row);
+    updateCourseCount();
+    saveDraft();
+    row.querySelector('[data-key="n"]').focus();
+  });
+
+  courseList.addEventListener("click", event => {
+    const button = event.target.closest(".delete");
+    if (!button) return;
+    const row = button.closest(".course");
+    const next = row.nextElementSibling ?? row.previousElementSibling;
+    row.remove();
+    updateCourseCount();
+    saveDraft();
+    (next?.querySelector(".delete") ?? byId("add-course")).focus();
+  });
+
+  sourceText.addEventListener("input", () => { sourceFile.value = ""; });
+  importForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const submit = importForm.querySelector('[type="submit"]');
+    submit.disabled = true;
+    try {
+      const file = sourceFile.files[0];
+      const content = file ? await file.text() : sourceText.value;
+      const schedule = parseSchedule(content, semesterInput.value);
+      showSchedule({ ...schedule, cfg: schedule.cfg ?? readConfig() });
+      saveDraft();
+      importForm.reset();
+      const missingStart = !schedule.semesterStart ? "，请填写学期开始日期" : "";
+      status(importStatus, "已从 " + schedule.format + " 导入 " + schedule.courses.length + " 条课程" + missingStart + "。");
+    } catch (error) {
+      status(importStatus, "导入失败：" + error.message, true);
+    } finally {
+      submit.disabled = false;
+    }
+  });
+
+  function download(markdown) {
+    try {
+      const payload = wireSchedule();
+      const text = markdown ? exportMarkdown(payload) : JSON.stringify(payload, null, 2) + "\n";
+      const mime = markdown ? "text/markdown" : "application/json";
+      const name = "owc-" + payload.semesterStart + (markdown ? ".md" : ".json");
+      const url = URL.createObjectURL(new Blob([text], { type: mime + ";charset=utf-8" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = name;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      status(importStatus, markdown
+        ? "已导出 Markdown，包含课程、学期开始日期和提前提醒分钟。"
+        : "已导出 OWC JSON。");
+    } catch (error) {
+      status(importStatus, "导出失败：" + error.message, true);
+    }
+  }
+
+  byId("export-json").addEventListener("click", () => download(false));
+  byId("export-md").addEventListener("click", () => download(true));
+  showSchedule({ courses: [] });
+  readDraft();
+
+  // Scheme B transport. Only one BLE request can run at a time.
+  const SERVICE_UUID = "a7e30001-4c9a-4f1e-9b22-0c5a1e8f0001";
+  const CHAR_WRITE_UUID = "a7e30001-4c9a-4f1e-9b22-0c5a1e8f0002";
+  const CHAR_NOTIFY_UUID = "a7e30001-4c9a-4f1e-9b22-0c5a1e8f0003";
+  const MAX_PAYLOAD = 256 * 1024;
+  const CHUNK_SIZE = 17;
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder();
+  const secure = window.isSecureContext;
+  const supported = secure && typeof navigator.bluetooth?.requestDevice === "function";
+  const connectButton = byId("connect");
+  const sendButton = byId("send");
+  const testButton = byId("test");
+  const disconnectButton = byId("disconnect");
+  const syncStatus = byId("sync-status");
+  const progress = byId("progress");
+  let device = null;
+  let writeCharacteristic = null;
+  let notifyCharacteristic = null;
+  let busy = false;
+  let pending = null;
+  let transferError = null;
+
+  function crc32(bytes) {
+    let crc = 0xffffffff;
+    for (const byte of bytes) {
+      crc ^= byte;
+      for (let bit = 0; bit < 8; ++bit) {
+        crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+      }
+    }
+    return (crc ^ 0xffffffff) >>> 0;
+  }
+
+  async function encodeSchedule(schedule) {
+    const raw = encoder.encode(JSON.stringify(schedule));
+    if (raw.length > MAX_PAYLOAD) throw new Error("课表数据超过手表支持的 256 KiB 上限");
+    let payload = raw;
+    if (typeof CompressionStream === "function") {
+      try {
+        const stream = new Blob([raw]).stream().pipeThrough(new CompressionStream("gzip"));
+        const compressed = new Uint8Array(await new Response(stream).arrayBuffer());
+        if (compressed.length < raw.length) payload = compressed;
+      } catch {
+        // A browser without working gzip can still send the original UTF-8.
+      }
+    }
+    const begin = new Uint8Array(10);
+    const header = new DataView(begin.buffer);
+    begin[0] = 0x01;
+    begin[1] = payload === raw ? 0 : 1;
+    header.setUint32(2, payload.length, false);
+    header.setUint32(6, crc32(raw), false);
+    return { begin, payload };
+  }
+
+  function dataPacket(payload, offset, sequence) {
+    const chunk = payload.subarray(offset, offset + CHUNK_SIZE);
+    const packet = new Uint8Array(3 + chunk.length);
+    packet[0] = 0x02;
+    new DataView(packet.buffer).setUint16(1, sequence, false);
+    packet.set(chunk, 3);
+    return packet;
+  }
+
+  function refreshButtons() {
+    const connected = Boolean(device?.gatt.connected && writeCharacteristic);
+    connectButton.disabled = busy || connected || !supported;
+    sendButton.disabled = busy || !connected;
+    testButton.disabled = busy || !connected;
+    disconnectButton.disabled = busy || !connected;
+  }
+
+  function onNotification(event) {
+    const message = decoder.decode(event.target.value);
+    if (message.startsWith("ERR:")) {
+      transferError = new Error("手表返回错误：" + (message.slice(4) || "未知错误"));
+      pending?.finish({ error: transferError });
+    } else if (pending?.matches(message)) {
+      pending.finish({ message });
+    }
+  }
+
+  function clearConnection() {
+    const previous = device;
+    previous?.removeEventListener("gattserverdisconnected", onDisconnected);
+    notifyCharacteristic?.removeEventListener("characteristicvaluechanged", onNotification);
+    device = writeCharacteristic = notifyCharacteristic = null;
+    return previous;
+  }
+
+  function onDisconnected() {
+    clearConnection();
+    transferError = new Error("手表蓝牙已断开");
+    pending?.finish({ error: transferError });
+    if (!busy) {
+      const result = progress.value === 100 ? syncStatus.textContent : "";
+      status(syncStatus, result + "手表蓝牙已断开。");
+    }
+    refreshButtons();
+  }
+
+  function disconnectWatch() {
+    const previous = clearConnection();
+    if (previous?.gatt.connected) previous.gatt.disconnect();
+  }
+
+  async function runBluetooth(action) {
+    if (busy) return;
+    busy = true;
+    transferError = null;
+    refreshButtons();
+    try {
+      await action();
+    } catch (error) {
+      status(syncStatus, error.message || "蓝牙操作失败", true);
+    } finally {
+      busy = false;
+      refreshButtons();
+    }
+  }
+
+  async function connectWatch() {
+    status(syncStatus, "请选择手表，确保手表已打开「蓝牙接收课表」。");
+    let selected;
+    try {
+      selected = await navigator.bluetooth.requestDevice({ filters: [{ services: [SERVICE_UUID] }] });
+    } catch (error) {
+      if (error.name !== "NotFoundError") throw error;
+      status(syncStatus, "未选择手表。请确认手表正在等待蓝牙连接。");
+      return;
+    }
+    device = selected;
+    selected.addEventListener("gattserverdisconnected", onDisconnected);
+    status(syncStatus, "正在连接手表…");
+    progress.value = 0;
+    try {
+      const server = await selected.gatt.connect();
+      const service = await server.getPrimaryService(SERVICE_UUID);
+      const write = await service.getCharacteristic(CHAR_WRITE_UUID);
+      const notify = await service.getCharacteristic(CHAR_NOTIFY_UUID);
+      notifyCharacteristic = notify;
+      notify.addEventListener("characteristicvaluechanged", onNotification);
+      await notify.startNotifications();
+      if (device !== selected || !selected.gatt.connected) throw new Error("手表蓝牙已断开");
+      writeCharacteristic = write;
+      status(syncStatus, "已连接「" + (selected.name || "OWC 手表") + "」。");
+    } catch (error) {
+      disconnectWatch();
+      throw new Error("连接手表失败：" + error.message);
+    }
+  }
+
+  function writePacket(packet) {
+    if (transferError) throw transferError;
+    const characteristic = writeCharacteristic;
+    if (!characteristic || !device?.gatt.connected) throw new Error("请先连接手表");
+    if (typeof characteristic.writeValueWithResponse === "function") {
+      return characteristic.writeValueWithResponse(packet);
+    }
+    return characteristic.writeValue(packet);
+  }
+
+  async function exchange(packet, matches, timeout) {
+    // Register before the write. Android may notify before the write promise resolves.
+    let timer;
+    let finish;
+    const reply = new Promise(resolve => { finish = resolve; });
+    pending = { matches, finish };
+    try {
+      const write = writePacket(packet);
+      timer = setTimeout(() => finish({}), timeout);
+      await write;
+      const { message, error } = await reply;
+      if (message) return message;
+      if (error || transferError) throw error ?? transferError;
+      return undefined;
+    } finally {
+      clearTimeout(timer);
+      pending = null;
+    }
+  }
+
+  async function requireAck(packet, matches, timeoutMessage) {
+    const message = await exchange(packet, matches, 8000);
+    if (message) return message;
+    disconnectWatch();
+    throw new Error(timeoutMessage);
+  }
+
+  async function sendSchedule() {
+    progress.value = 0;
+    const schedule = wireSchedule();
+    status(syncStatus, "正在准备课表…");
+    const { begin, payload } = await encodeSchedule(schedule);
+    status(syncStatus, "正在等待手表接收课表…");
+    await exchange(begin, message => message === "OK:READY", 1500);
+    status(syncStatus, "正在传输课表…");
+    for (let offset = 0, sequence = 0; offset < payload.length; offset += CHUNK_SIZE, ++sequence) {
+      await writePacket(dataPacket(payload, offset, sequence));
+      progress.value = Math.min(99, Math.floor((offset + CHUNK_SIZE) / payload.length * 100));
+    }
+    status(syncStatus, "正在等待手表确认导入…");
+    const reply = await requireAck(Uint8Array.of(0x03), message => /^OK:\d+$/.test(message),
+      "未收到手表的导入确认。请在手表上查看课表，或重新连接后重试。");
+    progress.value = 100;
+    status(syncStatus, "手表已导入 " + reply.slice(3) + " 条课程。");
+  }
+
+  async function testReminder() {
+    status(syncStatus, "正在发送测试提醒…");
+    await requireAck(Uint8Array.of(0x04), message => message === "OK:TEST",
+      "未收到测试提醒确认。请重新连接手表后重试。");
+    status(syncStatus, "手表已确认测试提醒。");
+  }
+
+  byId("bluetooth-help").textContent = !secure
+    ? "蓝牙同步需要通过 HTTPS 或 localhost 打开。当前仍可编辑和导出课表。"
+    : !supported
+      ? "当前浏览器不支持 Web Bluetooth。请使用 Android Chrome 等支持的浏览器同步。"
+      : "先在手表的 OWC 设置中打开「蓝牙接收课表」，再连接。";
+  connectButton.addEventListener("click", () => runBluetooth(connectWatch));
+  sendButton.addEventListener("click", () => runBluetooth(sendSchedule));
+  testButton.addEventListener("click", () => runBluetooth(testReminder));
+  disconnectButton.addEventListener("click", () => {
+    disconnectWatch();
+    status(syncStatus, "已断开手表。");
+    refreshButtons();
+  });
+  refreshButtons();
+  </script>
+</body>
+</html>
