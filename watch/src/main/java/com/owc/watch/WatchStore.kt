@@ -53,7 +53,6 @@ object WatchStore {
     fun loadConfig(context: Context): WatchConfig = with(prefs(context)) {
         WatchConfig(
             leadMinutes = getInt("leadMinutes", defaults.leadMinutes),
-            keepScreenMinutes = getInt("keepScreenMinutes", defaults.keepScreenMinutes),
             vibrate = getBoolean("vibrate", defaults.vibrate),
             showRoom = getBoolean("showRoom", defaults.showRoom),
             showCountdown = getBoolean("showCountdown", defaults.showCountdown),
@@ -65,7 +64,6 @@ object WatchStore {
     fun saveConfig(context: Context, config: WatchConfig) {
         prefs(context).edit()
             .putInt("leadMinutes", config.leadMinutes)
-            .putInt("keepScreenMinutes", config.keepScreenMinutes)
             .putBoolean("vibrate", config.vibrate)
             .putBoolean("showRoom", config.showRoom)
             .putBoolean("showCountdown", config.showCountdown)

@@ -31,7 +31,6 @@ fun parseMin(text: String): Int? {
 
 data class WatchConfig(
     val leadMinutes: Int = 10,
-    val keepScreenMinutes: Int = 0,
     val vibrate: Boolean = true,
     val showRoom: Boolean = false,
     val showCountdown: Boolean = false,
@@ -77,9 +76,6 @@ object ScheduleCodec {
         payload.config?.let { config ->
             put("cfg", JSONObject().apply {
                 if (config.leadMinutes != defaults.leadMinutes) put("leadMinutes", config.leadMinutes)
-                if (config.keepScreenMinutes != defaults.keepScreenMinutes) {
-                    put("keepScreenMinutes", config.keepScreenMinutes)
-                }
                 if (config.vibrate != defaults.vibrate) put("vibrate", config.vibrate)
                 if (config.showRoom != defaults.showRoom) put("showRoom", config.showRoom)
                 if (config.showCountdown != defaults.showCountdown) put("showCountdown", config.showCountdown)
@@ -96,7 +92,6 @@ object ScheduleCodec {
         val config = (root.optJSONObject("cfg") ?: root.optJSONObject("config"))?.let {
             WatchConfig(
                 leadMinutes = it.optInt("leadMinutes", defaults.leadMinutes),
-                keepScreenMinutes = it.optInt("keepScreenMinutes", defaults.keepScreenMinutes),
                 vibrate = it.optBoolean("vibrate", defaults.vibrate),
                 showRoom = it.optBoolean("showRoom", defaults.showRoom),
                 showCountdown = it.optBoolean("showCountdown", defaults.showCountdown),

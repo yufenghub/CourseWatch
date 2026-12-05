@@ -43,6 +43,8 @@ data class PhoneState(
     val showNonCurrentWeek: Boolean = true,
     val themeMode: String = "system",
     val mergeSameNameCourses: Boolean = true,
+    val lastWatchAddress: String = "",
+    val lastWatchName: String = "",
 ) {
     val active: Semester get() = semesters.first { it.id == activeId }
 }
@@ -158,6 +160,8 @@ object PhoneStore {
             root.optBoolean("showNonCurrentWeek", true),
             themeMode,
             root.optBoolean("mergeSameNameCourses", true),
+            root.optString("lastWatchAddress", ""),
+            root.optString("lastWatchName", ""),
         )
     }
 
@@ -171,6 +175,8 @@ object PhoneStore {
             put("showNonCurrentWeek", state.showNonCurrentWeek)
             put("themeMode", state.themeMode)
             put("mergeSameNameCourses", state.mergeSameNameCourses)
+            if (state.lastWatchAddress.isNotBlank()) put("lastWatchAddress", state.lastWatchAddress)
+            if (state.lastWatchName.isNotBlank()) put("lastWatchName", state.lastWatchName)
             val settings = toWatchPayload(state).copy(courses = emptyList())
             put("preferences", JSONObject(ScheduleCodec.toJson(settings)))
             put("semesters", JSONArray(state.semesters.map { semester ->

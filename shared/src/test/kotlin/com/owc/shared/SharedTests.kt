@@ -26,9 +26,13 @@ class SharedTests {
             ),
             holidays = setOf("2026-09-14"),
             workdays = setOf("2026-09-20"),
-            config = WatchConfig(15, 5, false, true, true, true, false),
+            config = WatchConfig(15, false, true, true, true, false),
         )
         assertEquals(schedule, ScheduleCodec.fromJson(ScheduleCodec.toJson(schedule)))
+        assertEquals(
+            WatchConfig(leadMinutes = 15),
+            ScheduleCodec.fromJson("""{"semesterStart":"$semester","courses":[],"cfg":{"leadMinutes":15,"keepScreenMinutes":5}}""").config,
+        )
         assertEquals(payload, ScheduleCodec.fromJson(ScheduleCodec.toJson(payload)))
         assertEquals("08:00", formatMin(480))
         assertEquals(1439, parseMin("23:59"))
