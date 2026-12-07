@@ -71,6 +71,7 @@ fun updateAllWidgets(context: Context) {
     fun bindCourse(views: RemoteViews, item: UpcomingClass, isFirst: Boolean) {
         val course = item.course
         val titleId = if (isFirst) R.id.widget_first_title else R.id.widget_second_title
+        val noteId = if (isFirst) R.id.widget_first_note else R.id.widget_second_note
         val detailId = if (isFirst) R.id.widget_first_detail else R.id.widget_second_detail
         val accentId = if (isFirst) R.id.widget_first_accent else R.id.widget_second_accent
         val startId = if (isFirst) R.id.widget_first_start else R.id.widget_second_start
@@ -81,7 +82,11 @@ fun updateAllWidgets(context: Context) {
         val dayPrefix = if (item.date == displayDate) "" else "${weekdayNames[item.date.dayOfWeek.value - 1]} · "
         val startText = formatMin(course.startMin)
         val endText = formatMin(course.endMin)
+        val hasPhotos = CoursePhotoStore.hasPhotosForOccurrence(
+            context, semester.id, course, item.week, semester.courses, state.mergeSameNameCourses,
+        )
         views.setTextViewText(titleId, course.name)
+        views.setViewVisibility(noteId, if (hasPhotos) View.VISIBLE else View.GONE)
         views.setTextViewText(detailId, "$dayPrefix$place$teacher")
         views.setTextViewText(startId, startText)
         views.setTextViewText(endId, endText)
@@ -121,6 +126,8 @@ fun updateAllWidgets(context: Context) {
             if (compact || square) {
                 setTextViewTextSize(R.id.widget_first_title, TypedValue.COMPLEX_UNIT_SP, 12f)
                 setTextViewTextSize(R.id.widget_second_title, TypedValue.COMPLEX_UNIT_SP, 12f)
+                setTextViewTextSize(R.id.widget_first_note, TypedValue.COMPLEX_UNIT_SP, 8.5f)
+                setTextViewTextSize(R.id.widget_second_note, TypedValue.COMPLEX_UNIT_SP, 8.5f)
                 setTextViewTextSize(R.id.widget_first_detail, TypedValue.COMPLEX_UNIT_SP, 9f)
                 setTextViewTextSize(R.id.widget_second_detail, TypedValue.COMPLEX_UNIT_SP, 9f)
                 setTextViewTextSize(R.id.widget_date, TypedValue.COMPLEX_UNIT_SP, 9f)
@@ -128,6 +135,8 @@ fun updateAllWidgets(context: Context) {
             } else {
                 setTextViewTextSize(R.id.widget_first_title, TypedValue.COMPLEX_UNIT_SP, 14f)
                 setTextViewTextSize(R.id.widget_second_title, TypedValue.COMPLEX_UNIT_SP, 14f)
+                setTextViewTextSize(R.id.widget_first_note, TypedValue.COMPLEX_UNIT_SP, 10f)
+                setTextViewTextSize(R.id.widget_second_note, TypedValue.COMPLEX_UNIT_SP, 10f)
                 setTextViewTextSize(R.id.widget_first_detail, TypedValue.COMPLEX_UNIT_SP, 10f)
                 setTextViewTextSize(R.id.widget_second_detail, TypedValue.COMPLEX_UNIT_SP, 10f)
                 setTextViewTextSize(R.id.widget_date, TypedValue.COMPLEX_UNIT_SP, 10f)

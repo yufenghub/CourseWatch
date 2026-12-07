@@ -32,8 +32,7 @@ fun parseMin(text: String): Int? {
 data class WatchConfig(
     val leadMinutes: Int = 10,
     val vibrate: Boolean = true,
-    val showRoom: Boolean = false,
-    val showCountdown: Boolean = false,
+    val showRoom: Boolean = true,
     val showWeek: Boolean = false,
     val skipHolidays: Boolean = true,
 ) {
@@ -78,7 +77,6 @@ object ScheduleCodec {
                 if (config.leadMinutes != defaults.leadMinutes) put("leadMinutes", config.leadMinutes)
                 if (config.vibrate != defaults.vibrate) put("vibrate", config.vibrate)
                 if (config.showRoom != defaults.showRoom) put("showRoom", config.showRoom)
-                if (config.showCountdown != defaults.showCountdown) put("showCountdown", config.showCountdown)
                 if (config.showWeek != defaults.showWeek) put("showWeek", config.showWeek)
                 if (config.skipHolidays != defaults.skipHolidays) put("skipHolidays", config.skipHolidays)
             })
@@ -94,7 +92,6 @@ object ScheduleCodec {
                 leadMinutes = it.optInt("leadMinutes", defaults.leadMinutes),
                 vibrate = it.optBoolean("vibrate", defaults.vibrate),
                 showRoom = it.optBoolean("showRoom", defaults.showRoom),
-                showCountdown = it.optBoolean("showCountdown", defaults.showCountdown),
                 showWeek = it.optBoolean("showWeek", defaults.showWeek),
                 skipHolidays = it.optBoolean("skipHolidays", defaults.skipHolidays),
             )

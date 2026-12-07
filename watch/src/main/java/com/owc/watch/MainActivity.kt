@@ -110,87 +110,80 @@ class MainActivity : Activity() {
         }
     }
 
-    private lateinit var wakeBadge: TextView
     private lateinit var clock: TextView
-    private lateinit var glassCard: LinearLayout
+    private lateinit var contentArea: LinearLayout
     private lateinit var name: TextView
     private lateinit var time: TextView
-    private lateinit var room: TextView
-    private lateinit var countdown: TextView
     private lateinit var week: TextView
-    private lateinit var action: TextView
+    private lateinit var locationBar: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         clock = TextView(this).apply {
             gravity = Gravity.CENTER
-            textSize = 52f
+            textSize = 62f
             setTextColor(WatchGlass.INK)
             fontFeatureSettings = "tnum"
-            letterSpacing = 0.03f
+            letterSpacing = 0.01f
             includeFontPadding = false
-            typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+            typeface = Typeface.DEFAULT_BOLD
         }
 
-        glassCard = LinearLayout(this).apply {
+        contentArea = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            background = glassSurface(WatchGlass.GLASS_TOP, WatchGlass.GLASS_BOTTOM, 22, WatchGlass.RIM)
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = null
+            setPadding(dp(4), dp(2), dp(4), dp(2))
+            setOnLongClickListener {
+                if (wake == null) {
+                    openSettings()
+                    true
+                } else false
+            }
+            addView(clock, LinearLayout.LayoutParams(-1, -2))
         }
-        wakeBadge = TextView(this).apply {
-            gravity = Gravity.CENTER
-            textSize = 10.5f
-            setTextColor(WatchGlass.ACCENT)
-            setTypeface(typeface, Typeface.BOLD)
-            background = glassBadge(WatchGlass.ACCENT_BG, 10, WatchGlass.ACCENT_RIM)
-            setPadding(dp(9), dp(2), dp(9), dp(2))
-            visibility = View.GONE
-            glassCard.addView(this, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(4) })
-        }
-        name = glassCard.label(25f, WatchGlass.INK).apply {
+        name = contentArea.label(36f, WatchGlass.INK).apply {
             setTypeface(typeface, Typeface.BOLD)
             setSingleLine(false)
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
-            setLineSpacing(dp(2).toFloat(), 1f)
+            setLineSpacing(0f, 0.95f)
+            (layoutParams as LinearLayout.LayoutParams).topMargin = dp(2)
         }
-        time = glassCard.label(18f, WatchGlass.ACCENT).apply {
+        time = contentArea.label(22f, WatchGlass.ACCENT).apply {
             fontFeatureSettings = "tnum"
             setTypeface(typeface, Typeface.BOLD)
-            (layoutParams as LinearLayout.LayoutParams).topMargin = dp(6)
-        }
-        room = glassCard.label(13f, WatchGlass.MUTED).apply {
             (layoutParams as LinearLayout.LayoutParams).topMargin = dp(4)
         }
-        countdown = glassCard.label(13f, WatchGlass.ACCENT).apply {
-            (layoutParams as LinearLayout.LayoutParams).topMargin = dp(3)
-        }
-        week = glassCard.label(11.5f, WatchGlass.MUTED).apply {
+        week = contentArea.label(13f, WatchGlass.MUTED).apply {
             (layoutParams as LinearLayout.LayoutParams).topMargin = dp(2)
         }
 
-        action = TextView(this).apply {
+        locationBar = TextView(this).apply {
             gravity = Gravity.CENTER
-            textSize = 13f
-            setTextColor(WatchGlass.MUTED)
-            background = glassRipple(WatchGlass.GLASS_PILL, 18, WatchGlass.RIM_SUBTLE)
-            text = "设置"
+            textSize = 24f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(WatchGlass.INK)
+            includeFontPadding = false
+            setSingleLine()
+            ellipsize = TextUtils.TruncateAt.END
+            background = null
+            setPadding(dp(2), 0, dp(2), 0)
             setOnClickListener { if (wake != null) exitWake() else openSettings() }
         }
+        contentArea.addView(locationBar, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
             setBackgroundColor(WatchGlass.BG)
-            setPadding(dp(6), dp(6), dp(6), dp(6))
-            addView(clock, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
-            addView(glassCard, LinearLayout.LayoutParams(-1, 0, 1f).apply { bottomMargin = dp(6) })
-            addView(action, LinearLayout.LayoutParams(-1, dp(34)))
+            setPadding(dp(4), dp(2), dp(4), dp(2))
+            addView(contentArea, LinearLayout.LayoutParams(-1, -1))
         }
         setContentView(root)
         acceptBootInit(intent)
         acceptWake(intent)
-        glassCard.animateGlassEnter()
+        contentArea.animateGlassEnter()
     }
 
     override fun onStart() {
@@ -201,6 +194,14 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         WatchAlarm.scheduleNext(this)
+        if (WatchStore.pendingReschedule(this)) {
+            // Wait briefly for OLED display wakeup to report interactive=true on OW2, then upgrade to RTC_WAKEUP.
+            handler.postDelayed({
+                if (!isDestroyed && !isFinishing && WatchStore.pendingReschedule(this)) {
+                    WatchAlarm.scheduleNext(this)
+                }
+            }, 450L)
+        }
         config = WatchStore.loadConfig(this)
         payload = WatchStore.loadSchedule(this)
         clearExpiredWake()
@@ -277,14 +278,8 @@ class MainActivity : Activity() {
         intent.removeExtra(WatchAlarm.EXTRA_WAKE)
         setShowWhenLocked(true)
         setTurnScreenOn(true)
-        val isTest = intent.getBooleanExtra(WatchAlarm.EXTRA_TEST, false)
-        wakeBadge.text = if (isTest) "测试提醒" else "课前提醒"
-        wakeBadge.visibility = View.VISIBLE
-        glassCard.background = glassSurface(WatchGlass.GLASS_WAKE_TOP, WatchGlass.GLASS_WAKE_BOTTOM, 22, WatchGlass.ACCENT_RIM)
-        glassCard.animateGlassEnter()
-        action.text = "知道了"
-        action.setTextColor(WatchGlass.ACCENT)
-        action.background = glassRipple(WatchGlass.ACCENT_BG, 18, WatchGlass.ACCENT_RIM)
+        contentArea.animateGlassEnter()
+        locationBar.setTextColor(WatchGlass.ACCENT)
         if (intent.getBooleanExtra(WatchAlarm.EXTRA_VIBRATE, false)) {
             getSystemService(Vibrator::class.java)?.vibrate(
                 VibrationEffect.createWaveform(longArrayOf(0, 220, 120, 280), -1),
@@ -303,11 +298,7 @@ class MainActivity : Activity() {
         wake = null
         setTurnScreenOn(false)
         setShowWhenLocked(false)
-        wakeBadge.visibility = View.GONE
-        glassCard.background = glassSurface(WatchGlass.GLASS_TOP, WatchGlass.GLASS_BOTTOM, 22, WatchGlass.RIM)
-        action.text = "设置"
-        action.setTextColor(WatchGlass.MUTED)
-        action.background = glassRipple(WatchGlass.GLASS_PILL, 18, WatchGlass.RIM_SUBTLE)
+        locationBar.setTextColor(WatchGlass.INK)
         render()
     }
 
@@ -318,7 +309,7 @@ class MainActivity : Activity() {
     private fun refreshPeriodically() {
         clearExpiredWake()
         render()
-        val interval = if (config.showCountdown) 15_000L else 30_000L
+        val interval = 30_000L
         handler.postDelayed(refresh, interval - System.currentTimeMillis() % interval)
     }
 
@@ -332,9 +323,8 @@ class MainActivity : Activity() {
         if (activeWake?.getBooleanExtra(WatchAlarm.EXTRA_TEST, false) == true) {
             name.text = "测试课程"
             time.show("息屏跟随系统策略")
-            room.show(null)
-            countdown.show(null)
             week.show(null)
+            locationBar.show("测试地点 301")
             return
         }
 
@@ -344,17 +334,27 @@ class MainActivity : Activity() {
         val start = activeWake?.getLongExtra(WatchAlarm.START_MS, 0) ?: next?.startEpochMs
         val end = activeWake?.getLongExtra(WatchAlarm.END_MS, 0) ?: next?.endEpochMs
         val courseWeek = activeWake?.getIntExtra(WatchAlarm.WEEK, 0) ?: next?.week
-        name.text = activeWake?.getStringExtra(WatchAlarm.COURSE_NAME) ?: next?.course?.name
-            ?: if (payload == null) "点设置导入课表" else "今日无课"
+        val roomText = activeWake?.getStringExtra(WatchAlarm.COURSE_ROOM) ?: next?.course?.room
+        val titleText = activeWake?.getStringExtra(WatchAlarm.COURSE_NAME) ?: next?.course?.name
+            ?: if (payload == null) "未导入课表" else "今日无课"
+        name.textSize = when {
+            titleText.length <= 4 -> 36f
+            titleText.length <= 8 -> 30f
+            else -> 24f
+        }
+        name.text = titleText
         time.show(if (start != null && end != null) "${hhmm(start)} – ${hhmm(end)}" else null)
-        room.show(if (config.showRoom) activeWake?.getStringExtra(WatchAlarm.COURSE_ROOM) ?: next?.course?.room else null)
-        countdown.show(if (config.showCountdown && start != null) {
-            if (start <= now) "上课中" else "${(start - now + 59_999) / 60_000}分钟后"
-        } else null)
         week.show(if (config.showWeek && start != null && courseWeek != null) {
             val day = Instant.ofEpochMilli(start).atZone(zone).dayOfWeek.value
             "第${courseWeek}周 · 周${weekdays[day - 1]}"
         } else null)
+        val bottomText = when {
+            payload == null && activeWake == null -> "点此导入课表"
+            config.showRoom && !roomText.isNullOrBlank() -> roomText
+            else -> null
+        }
+        locationBar.textSize = if ((bottomText?.length ?: 0) <= 6) 24f else 19f
+        locationBar.show(bottomText)
     }
 
     private fun LinearLayout.label(size: Float, color: Int) = TextView(this@MainActivity).apply {

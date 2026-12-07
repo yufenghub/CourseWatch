@@ -32,8 +32,8 @@ object WatchAlarm {
     @Volatile
     private var bootInitialized = false
 
-    fun scheduleNext(context: Context) {
-        ReminderWindowService.syncWithSchedule(context)
+    fun scheduleNext(context: Context, syncService: Boolean = true) {
+        if (syncService) ReminderWindowService.syncWithSchedule(context)
         val power = checkNotNull(context.getSystemService(PowerManager::class.java))
         val interactive = power.isInteractive
 
@@ -60,9 +60,12 @@ object WatchAlarm {
                 .putExtra(COURSE_KEY, key)
                 .putExtra(EXTRA_WINDOW_END_MS, windowEndMs)
                 .putCourse(next.course.name, next.course.room, next.startEpochMs, next.endEpochMs, next.week)
-            val firePi = PendingIntent.getBroadcast(context, 0, reminder, PendingIntent.FLAG_IMMUTABLE)
+            val firePi = PendingIntent.getBroadcast(
+                context, 0, reminder, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
             val showPi = PendingIntent.getActivity(
-                context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+                context, 0, Intent(context, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             am.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAt, showPi), firePi)
             Log.i(TAG, "Reminder $key at $triggerAt (interactive=$interactive)")
@@ -154,6 +157,8 @@ class WatchAlarmReceiver : BroadcastReceiver() {
                 val wake = WatchAlarm.wakeIntent(context, cfg.vibrate, windowEndMs).putCourse(name, room, startMs, endMs, week)
                 context.startActivity(wake)
                 ReminderWindowService.start(context, name, room, startMs, endMs, week, windowEndMs)
+                // Also arm the next class immediately (and re-upgrade once interactive in MainActivity).
+                WatchAlarm.scheduleNext(context, syncService = false)
             }
             WatchAlarm.isBootAction(intent.action) -> {
                 if (WatchStore.loadSchedule(context) == null) {

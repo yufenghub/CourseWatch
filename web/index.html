@@ -184,7 +184,6 @@
           <div class="checklist">
             <div class="check"><input id="vibrate" type="checkbox"><label for="vibrate">震动</label></div>
             <div class="check"><input id="showRoom" type="checkbox"><label for="showRoom">显示教室</label></div>
-            <div class="check"><input id="showCountdown" type="checkbox"><label for="showCountdown">显示倒计时</label></div>
             <div class="check"><input id="showWeek" type="checkbox"><label for="showWeek">显示周次</label></div>
             <div class="check"><input id="skipHolidays" type="checkbox"><label for="skipHolidays">节假日跳课</label></div>
           </div>
@@ -228,8 +227,8 @@
 
   // Schedule formats shared with the watch.
   const defaults = {
-    leadMinutes: 10, vibrate: true, showRoom: false,
-    showCountdown: false, showWeek: false, skipHolidays: true
+    leadMinutes: 10, vibrate: true, showRoom: true,
+    showWeek: false, skipHolidays: true
   };
   const firstValue = (object, ...keys) => {
     for (const key of keys) {

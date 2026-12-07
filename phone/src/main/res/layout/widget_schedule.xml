@@ -65,16 +65,36 @@
                 android:layout_marginStart="7dp"
                 android:orientation="vertical">
 
-                <TextView
-                    android:id="@+id/widget_first_title"
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:maxLines="1"
-                    android:ellipsize="end"
-                    android:text="下一门课程"
-                    android:textColor="@color/widget_title"
-                    android:textStyle="bold"
-                    android:textSize="12sp" />
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+
+                    <TextView
+                        android:id="@+id/widget_first_title"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:maxLines="1"
+                        android:ellipsize="end"
+                        android:text="下一门课程"
+                        android:textColor="@color/widget_title"
+                        android:textStyle="bold"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:id="@+id/widget_first_note"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:maxLines="1"
+                        android:text="有备注"
+                        android:textColor="@color/widget_accent"
+                        android:textStyle="bold"
+                        android:textSize="9sp"
+                        android:visibility="gone" />
+                </LinearLayout>
 
                 <TextView
                     android:id="@+id/widget_first_detail"
@@ -147,16 +167,36 @@
                 android:layout_marginStart="7dp"
                 android:orientation="vertical">
 
-                <TextView
-                    android:id="@+id/widget_second_title"
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:maxLines="1"
-                    android:ellipsize="end"
-                    android:text="再下一门课程"
-                    android:textColor="@color/widget_title"
-                    android:textStyle="bold"
-                    android:textSize="12sp" />
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+
+                    <TextView
+                        android:id="@+id/widget_second_title"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:maxLines="1"
+                        android:ellipsize="end"
+                        android:text="再下一门课程"
+                        android:textColor="@color/widget_title"
+                        android:textStyle="bold"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:id="@+id/widget_second_note"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:maxLines="1"
+                        android:text="有备注"
+                        android:textColor="@color/widget_accent"
+                        android:textStyle="bold"
+                        android:textSize="9sp"
+                        android:visibility="gone" />
+                </LinearLayout>
 
                 <TextView
                     android:id="@+id/widget_second_detail"

@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
+import android.view.GestureDetector
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -23,6 +24,7 @@ import kotlin.math.abs
 
 class WeekGridView(
     context: Context,
+    semesterId: String,
     week: Int,
     weekMonday: LocalDate,
     today: LocalDate,
@@ -36,6 +38,8 @@ class WeekGridView(
     skipHolidays: Boolean,
     onPeriods: () -> Unit,
     onHeader: () -> Unit,
+    onCamera: (List<CourseItem>) -> Unit,
+    onOpenPhotos: (List<CourseItem>) -> Unit,
     onEdit: (List<CourseItem>) -> Unit,
     private val onDragCopy: (source: CourseItem, targetWeekday: Int, startMin: Int, endMin: Int) -> Unit,
     onEmptySlot: (weekday: Int, period: PeriodSlot) -> Unit,
@@ -554,17 +558,12 @@ class WeekGridView(
                             }
                         }
 
-                        val card = LinearLayout(context).apply {
+                        val blockPhotos = CoursePhotoStore.photosFor(
+                            context, semesterId, block.items.map { it.id }, week,
+                        )
+
+                        val cardBody = LinearLayout(context).apply {
                             orientation = LinearLayout.VERTICAL
-                            background = cardBg
-                            clipToOutline = true
-                            alpha = if (activeThisWeek) 1f else 0.6f
-                            isFocusable = true
-                            setOnClickListener { onEdit(block.items) }
-                            setOnLongClickListener {
-                                startDragCopy(course, block.startIdx, block.endIdx)
-                                true
-                            }
                             addView(View(context).apply {
                                 setBackgroundColor(accentColor)
                             }, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, context.dp(3)))
@@ -615,6 +614,58 @@ class WeekGridView(
                                 }
                             }
                             addView(textBox, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+                        }
+
+                        val card = FrameLayout(context).apply {
+                            background = cardBg
+                            clipToOutline = true
+                            alpha = if (activeThisWeek) 1f else 0.6f
+                            isFocusable = true
+                            addView(cardBody, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+
+                            val detector = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
+                                override fun onDown(e: MotionEvent): Boolean = true
+
+                                override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                                    onCamera(block.items)
+                                    return true
+                                }
+
+                                override fun onDoubleTap(e: MotionEvent): Boolean {
+                                    onEdit(block.items)
+                                    return true
+                                }
+
+                                override fun onLongPress(e: MotionEvent) {
+                                    startDragCopy(course, block.startIdx, block.endIdx)
+                                }
+                            })
+                            @Suppress("ClickableViewAccessibility")
+                            setOnTouchListener { v, event ->
+                                when (event.actionMasked) {
+                                    MotionEvent.ACTION_DOWN -> v.isPressed = true
+                                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.isPressed = false
+                                }
+                                detector.onTouchEvent(event)
+                                true
+                            }
+
+                            if (blockPhotos.isNotEmpty()) {
+                                val thumbSize = if (spaciousCols) 26 else 22
+                                val thumb = context.buildPhotoThumbBadge(
+                                    photos = blockPhotos,
+                                    sizeDp = thumbSize,
+                                    radiusDp = 6,
+                                    borderColor = if (colors.night) 0xd8ffffff.toInt() else 0xeeffffff.toInt(),
+                                    countBg = colors.accent,
+                                ) {
+                                    onOpenPhotos(block.items)
+                                }
+                                addView(thumb, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply {
+                                    marginEnd = context.dp(3)
+                                    bottomMargin = context.dp(3)
+                                })
+                            }
                         }
                         track.addView(card, LayoutParams(LayoutParams.MATCH_PARENT, cardHeight).apply {
                             topMargin = blockTop - groupTop + cardInset

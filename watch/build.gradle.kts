@@ -11,8 +11,8 @@ android {
         applicationId = "com.owc.watch"
         minSdk = 27
         targetSdk = 27
-        versionCode = 2
-        versionName = "2.0.1"
+        versionCode = 3
+        versionName = "2.1.0"
     }
 
     buildTypes {

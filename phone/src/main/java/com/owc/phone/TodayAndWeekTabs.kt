@@ -22,7 +22,7 @@ internal fun MainActivity.todayPage(body: LinearLayout, animate: Boolean) = with
     val now = System.currentTimeMillis()
     val payload = PhoneStore.toWatchPayload(state)
     val todayCourses = payload.classesFrom(today, zone, today).toList()
-    val next = payload.classesFrom(today, zone).firstOrNull { it.startEpochMs + NEXT_CLASS_GRACE_MS > now }
+    val next = payload.classesFrom(today, zone).firstOrNull { it.endEpochMs > now }
     val realWeek = currentWeek(today)
     val weekLabel = if (realWeek > 0) "第${realWeek}周" else "未开学"
 
@@ -87,8 +87,41 @@ internal fun MainActivity.todayPage(body: LinearLayout, animate: Boolean) = with
             val meta = listOf(next.course.room.takeIf { it.isNotBlank() }?.let { "@${it}" },
                 next.course.teacher.takeIf { it.isNotBlank() }?.let { "教师 $it" })
                 .filterNotNull().joinToString("  ·  ")
-            if (meta.isNotBlank()) addView(label(meta, 16f, 0xebffffff.toInt(), bold = true))
-            setOnClickListener { editCourse(next.course) }
+            val heroPhotos = CoursePhotoStore.photosForOccurrence(
+                this@todayPage, state.activeId, next.course, next.week, state.active.courses, state.mergeSameNameCourses,
+            )
+            val bottomRow = LinearLayout(context).apply {
+                gravity = Gravity.BOTTOM
+                val metaCol = LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    if (meta.isNotBlank()) addView(label(meta, 16f, 0xebffffff.toInt(), bold = true))
+                    addView(label(
+                        if (heroPhotos.isNotEmpty()) "轻点卡片继续拍照 · 点右下角管理照片" else "轻点卡片快速拍照备注",
+                        12f, 0xb8ffffff.toInt(),
+                    ).apply { setPadding(0, dp(if (meta.isNotBlank()) 6 else 2), 0, 0) })
+                }
+                addView(metaCol, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(10) })
+                if (heroPhotos.isNotEmpty()) {
+                    addView(
+                        buildPhotoThumbBadge(
+                            photos = heroPhotos,
+                            sizeDp = 50,
+                            radiusDp = 14,
+                            borderColor = 0xd8ffffff.toInt(),
+                            countBg = 0xcc0a84ff.toInt(),
+                        ) {
+                            openCoursePhotosSheet(next.course, next.week)
+                        },
+                        LinearLayout.LayoutParams(-2, -2),
+                    )
+                } else {
+                    addView(badgeChip("相册", 0x38ffffff, Color.WHITE) {
+                        launchPrivacyPhotoPicker(next.course, next.week)
+                    })
+                }
+            }
+            addView(bottomRow, LinearLayout.LayoutParams(-1, -2))
+            setOnClickListener { launchNativeCameraForCourse(next.course, next.week) }
         }
     }
     addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
@@ -116,13 +149,37 @@ internal fun MainActivity.todayPage(body: LinearLayout, animate: Boolean) = with
         }
     } else {
         todayCourses.forEachIndexed { idx, item ->
-            timelineCard(item.course, courseDetails(item.course), staggerIndex = if (animate) idx else -1)
+            val photos = CoursePhotoStore.photosForOccurrence(
+                this@todayPage, state.activeId, item.course, item.week, state.active.courses, state.mergeSameNameCourses,
+            )
+            val corner: View = if (photos.isNotEmpty()) {
+                buildPhotoThumbBadge(
+                    photos = photos,
+                    sizeDp = 44,
+                    radiusDp = 12,
+                    borderColor = colors.rim,
+                    countBg = colors.accent,
+                ) {
+                    openCoursePhotosSheet(item.course, item.week)
+                }
+            } else {
+                badgeChip("相册", colors.glassAlt, colors.muted, colors.border) {
+                    launchPrivacyPhotoPicker(item.course, item.week)
+                }
+            }
+            timelineCard(
+                course = item.course,
+                subtitle = courseDetails(item.course),
+                staggerIndex = if (animate) idx else -1,
+                onClick = { launchNativeCameraForCourse(item.course, item.week) },
+                bottomRightView = corner,
+            )
         }
     }
 
     val midnight = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
     val transition = next?.let {
-        if (it.startEpochMs > now) it.startEpochMs else it.startEpochMs + NEXT_CLASS_GRACE_MS
+        if (it.startEpochMs > now) it.startEpochMs else it.endEpochMs
     } ?: midnight
     val minuteTick = now + (60_000L - now % 60_000L)
     clock.postDelayed(refreshToday, (minOf(midnight, transition, minuteTick) - now).coerceAtLeast(1000))
@@ -161,7 +218,7 @@ internal fun MainActivity.weekPage(): LinearLayout {
                 addView(statusChip, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
             }
             addView(line)
-            addView(label("${semester.name} · 共${semester.totalWeeks}周 · 长按拖动复制", 12.5f, colors.muted).apply {
+            addView(label("${semester.name} · 单击拍照 · 双击编辑 · 长按复制", 12.5f, colors.muted).apply {
                 setPadding(0, dp(2), 0, 0)
                 setOnClickListener { editSemesterStartMenu() }
             })
@@ -191,6 +248,7 @@ internal fun MainActivity.weekPage(): LinearLayout {
 
     page.addView(WeekGridView(
         context = this,
+        semesterId = semester.id,
         week = week,
         weekMonday = weekMonday,
         today = today,
@@ -204,13 +262,19 @@ internal fun MainActivity.weekPage(): LinearLayout {
         skipHolidays = state.watchConfig.skipHolidays,
         onPeriods = ::editPeriods,
         onHeader = ::weekOptions,
+        onCamera = { items ->
+            launchNativeCameraForCourse(items.first(), week)
+        },
+        onOpenPhotos = { items ->
+            openCoursePhotosSheet(items.first(), week, items.map { it.id }.toSet())
+        },
         onEdit = { items ->
             if (items.size <= 1) {
-                editCourse(items.first())
+                editCourse(items.first(), photoWeek = week)
             } else {
                 val labels = items.map { "${it.name} · ${formatMin(it.startMin)}–${formatMin(it.endMin)} ${it.room}".trim() }
                 glassActionSheet("选择要编辑的课程时段", labels, "该位置包含 ${items.size} 个时段") { idx ->
-                    editCourse(items[idx])
+                    editCourse(items[idx], photoWeek = week)
                 }
             }
         },

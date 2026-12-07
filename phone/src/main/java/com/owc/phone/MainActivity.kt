@@ -26,6 +26,11 @@ import java.time.LocalDate
 
 @Suppress("DEPRECATION")
 class MainActivity : Activity() {
+    internal companion object {
+        const val REQ_COURSE_CAMERA = 101
+        const val REQ_COURSE_GALLERY = 102
+    }
+
     internal enum class Document(val request: Int, val mime: String, val ext: String) {
         FILE(1, "*/*", ""), IMAGE(2, "image/*", ""), JSON(3, "application/json", "json"),
         MARKDOWN(4, "text/markdown", "md"), ICS(5, "text/calendar", "ics"),
@@ -40,6 +45,10 @@ class MainActivity : Activity() {
     internal var week = 1
     internal var mergeImport = false
     internal var documentSemester: String? = null
+    internal var pendingPhotoSemesterId: String? = null
+    internal var pendingPhotoCourseId: String? = null
+    internal var pendingPhotoWeek: Int = 0
+    internal var pendingCaptureFileName: String? = null
     internal var busy = false
 
     private lateinit var content: FrameLayout
@@ -61,6 +70,10 @@ class MainActivity : Activity() {
         lastAutoDate = LocalDate.now()
         mergeImport = savedInstanceState?.getBoolean("merge") ?: false
         documentSemester = savedInstanceState?.getString("documentSemester")
+        pendingPhotoSemesterId = savedInstanceState?.getString("pendingPhotoSemesterId")
+        pendingPhotoCourseId = savedInstanceState?.getString("pendingPhotoCourseId")
+        pendingPhotoWeek = savedInstanceState?.getInt("pendingPhotoWeek") ?: 0
+        pendingCaptureFileName = savedInstanceState?.getString("pendingCaptureFileName")
 
         content = FrameLayout(this)
         dock = LinearLayout(this).apply {
@@ -140,11 +153,16 @@ class MainActivity : Activity() {
         outState.putInt("week", week)
         outState.putBoolean("merge", mergeImport)
         outState.putString("documentSemester", documentSemester)
+        outState.putString("pendingPhotoSemesterId", pendingPhotoSemesterId)
+        outState.putString("pendingPhotoCourseId", pendingPhotoCourseId)
+        outState.putInt("pendingPhotoWeek", pendingPhotoWeek)
+        outState.putString("pendingCaptureFileName", pendingCaptureFileName)
         super.onSaveInstanceState(outState)
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (handlePhotoActivityResult(requestCode, resultCode, data)) return
         handleDocumentResult(requestCode, resultCode, data)
     }
 
@@ -299,7 +317,12 @@ class MainActivity : Activity() {
     ).filter(String::isNotBlank).joinToString("  ·  ")
 
     internal fun LinearLayout.timelineCard(
-        course: CourseItem, subtitle: String, showName: Boolean = true, staggerIndex: Int = -1,
+        course: CourseItem,
+        subtitle: String,
+        showName: Boolean = true,
+        staggerIndex: Int = -1,
+        onClick: (() -> Unit)? = null,
+        bottomRightView: View? = null,
     ) {
         val accentColor = colors.courseAccent(course.color)
         val card = LinearLayout(this@MainActivity).apply {
@@ -310,7 +333,7 @@ class MainActivity : Activity() {
             clipToOutline = true
             isFocusable = true
             attachSpringPress()
-            setOnClickListener { editCourse(course) }
+            setOnClickListener { (onClick ?: { editCourse(course) }).invoke() }
             addView(View(context).apply {
                 background = rounded(accentColor, 3)
             }, LinearLayout.LayoutParams(dp(5), dp(42)).apply {
@@ -320,7 +343,7 @@ class MainActivity : Activity() {
             })
             val info = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(14), dp(15), dp(16), dp(15))
+                setPadding(dp(14), dp(15), dp(if (bottomRightView != null) 10 else 16), dp(15))
                 if (showName) {
                     addView(label(course.name, 18.5f, colors.ink, bold = true).apply {
                         maxLines = 2
@@ -333,22 +356,44 @@ class MainActivity : Activity() {
                 })
             }
             addView(info, LinearLayout.LayoutParams(0, -2, 1f))
+            if (bottomRightView != null) {
+                addView(bottomRightView, LinearLayout.LayoutParams(-2, -2).apply {
+                    gravity = Gravity.BOTTOM
+                    marginEnd = dp(12)
+                    bottomMargin = dp(11)
+                    topMargin = dp(11)
+                })
+            }
         }
         if (staggerIndex >= 0) card.animateStagger(staggerIndex)
         addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
     }
 
-    internal fun editCourse(course: CourseItem?) {
+    internal fun editCourse(course: CourseItem?, photoWeek: Int = currentWeek().coerceIn(1, maxWeeks())) {
         val semester = state.active
         val delete: (() -> Unit)? = course?.let { item ->
-            { updateSemester(semester.copy(courses = semester.courses.filterNot { it.id == item.id })) }
+            {
+                CoursePhotoStore.deleteForCourse(this, semester.id, item.id)
+                updateSemester(semester.copy(courses = semester.courses.filterNot { it.id == item.id }))
+            }
         }
+        val photoCount = course?.let {
+            CoursePhotoStore.photosForOccurrence(
+                this, semester.id, it, photoWeek, semester.courses, state.mergeSameNameCourses,
+            ).size
+        } ?: 0
         CourseEditorDialog.show(
             activity = this,
             periods = semester.periods,
             course = course,
             totalWeeks = semester.totalWeeks,
             defaultColor = nextDistinctCourseColor(semester.courses),
+            photoActionLabel = course?.let {
+                if (photoCount > 0) "第${photoWeek}周照片备注（$photoCount 张）" else "第${photoWeek}周照片备注（拍照 / 相册导入）"
+            },
+            onPhotoAction = course?.let { item ->
+                { openCoursePhotosSheet(item, photoWeek) }
+            },
             onDelete = delete,
         ) { item ->
             val courses = if (course == null) semester.courses + item

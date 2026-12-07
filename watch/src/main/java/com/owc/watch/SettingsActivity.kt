@@ -45,7 +45,6 @@ class SettingsActivity : Activity() {
         )
         toggle("震动提醒", { it.vibrate }) { copy(vibrate = it) }
         toggle("显示教室", { it.showRoom }) { copy(showRoom = it) }
-        toggle("显示倒计时", { it.showCountdown }) { copy(showCountdown = it) }
         toggle("显示周次", { it.showWeek }) { copy(showWeek = it) }
         toggle("节假日跳课", { it.skipHolidays }) { copy(skipHolidays = it) }
         actionCard("测试提醒", primary = false) { WatchAlarm.triggerTest(this) }

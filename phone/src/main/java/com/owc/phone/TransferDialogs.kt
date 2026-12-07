@@ -263,7 +263,10 @@ private fun MainActivity.importSchedule(
         workdays = (state.workdays + payload.workdays) - (payload.holidays - payload.workdays),
     )
     val saved = selectSemester(next)
-    if (saved) message("已导入，学期现有 ${unique.size} 条上课安排")
+    if (saved) {
+        if (!merge) CoursePhotoStore.pruneMissingCourses(this, id, unique.map { it.id }.toSet())
+        message("已导入，学期现有 ${unique.size} 条上课安排")
+    }
     return saved
 }
 

@@ -47,10 +47,10 @@ internal fun Activity.showForm(
     body: LinearLayout,
     neutral: Pair<String, () -> Unit>? = null,
     save: () -> String?,
-) {
+): android.app.Dialog {
     val colors = PhoneColors(this)
     val maxH = (resources.displayMetrics.heightPixels * 0.58f).toInt()
-    buildGlassSheet(title) { dialog, sheet ->
+    return buildGlassSheet(title) { dialog, sheet ->
         val scroll = MaxHeightScrollView(this, maxH).apply {
             addView(body)
         }
@@ -95,6 +95,8 @@ object CourseEditorDialog {
         initialEndMin: Int? = null,
         totalWeeks: Int = 18,
         defaultColor: Int = coursePalette.first().second,
+        photoActionLabel: String? = null,
+        onPhotoAction: (() -> Unit)? = null,
         onDelete: (() -> Unit)? = null,
         onSave: (CourseItem) -> Boolean,
     ) = with(activity) {
@@ -229,13 +231,22 @@ object CourseEditorDialog {
         refreshSwatches()
         body.addView(swatchBox)
 
+        var hostDialog: android.app.Dialog? = null
+        if (!photoActionLabel.isNullOrBlank() && onPhotoAction != null) {
+            body.caption("课程照片备注")
+            body.addView(tonalButton(photoActionLabel, colors) {
+                hostDialog?.dismiss()
+                onPhotoAction()
+            }, LinearLayout.LayoutParams(-1, dp(46)).apply { bottomMargin = dp(4) })
+        }
+
         val delete = onDelete?.let { action ->
             "删除" to {
                 glassConfirmSheet("删除课程", "确定删除这条上课安排？", confirmText = "删除", danger = true) { action() }
                 Unit
             }
         }
-        showForm(if (course == null) "添加课程" else "编辑课程", body, delete) {
+        hostDialog = showForm(if (course == null) "添加课程" else "编辑课程", body, delete) {
             val title = name.text.toString().trim()
             when {
                 title.isEmpty() -> "请输入课程名称"

@@ -70,6 +70,33 @@ object ScheduleEngine {
     }
 
     const val ZERO_LEAD_WINDOW_MINUTES = 5
+    const val MAX_CONSECUTIVE_GAP_MIN = 30
+
+    /**
+     * Merges consecutive identical courses (same name, room, and teacher with gap <= 30 min)
+     * occurring on the same day into a single continuous class block.
+     */
+    fun mergeConsecutiveSameCourses(dayCourses: List<CourseItem>): List<CourseItem> {
+        if (dayCourses.size <= 1) return dayCourses
+        val sorted = dayCourses.sortedWith(compareBy(CourseItem::startMin, CourseItem::endMin, CourseItem::id))
+        val merged = ArrayList<CourseItem>(sorted.size)
+        for (item in sorted) {
+            val prevIdx = merged.indexOfLast { prev ->
+                prev.name.trim() == item.name.trim() &&
+                    prev.room.trim() == item.room.trim() &&
+                    prev.teacher.trim() == item.teacher.trim() &&
+                    item.startMin >= prev.startMin &&
+                    item.startMin - prev.endMin <= MAX_CONSECUTIVE_GAP_MIN
+            }
+            if (prevIdx >= 0) {
+                val prev = merged[prevIdx]
+                merged[prevIdx] = prev.copy(endMin = maxOf(prev.endMin, item.endMin))
+            } else {
+                merged.add(item)
+            }
+        }
+        return merged
+    }
 
     fun triggerTimeMs(upcoming: UpcomingClass, leadMinutes: Int): Long =
         upcoming.startEpochMs - leadMinutes * 60_000L
@@ -110,9 +137,11 @@ object ScheduleEngine {
             val date = firstDay.plusDays(offset)
             if (isOffDay(date, payload.holidays, skipHolidays) && date.toString() !in payload.workdays) continue
             val week = weekNumber(semesterStart, date)
-            val next = byDay[date.dayOfWeek.value].orEmpty().asSequence()
+            val activeForDay = byDay[date.dayOfWeek.value].orEmpty()
                 .filter { (_, weeks) -> week in weeks }
-                .map { (course, _) ->
+                .map { (course, _) -> course }
+            val next = mergeConsecutiveSameCourses(activeForDay).asSequence()
+                .map { course ->
                     UpcomingClass(
                         course,
                         date.atMin(course.startMin, zone),

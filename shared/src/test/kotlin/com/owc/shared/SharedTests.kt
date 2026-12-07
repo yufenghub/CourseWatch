@@ -26,12 +26,12 @@ class SharedTests {
             ),
             holidays = setOf("2026-09-14"),
             workdays = setOf("2026-09-20"),
-            config = WatchConfig(15, false, true, true, true, false),
+            config = WatchConfig(15, false, false, true, false),
         )
         assertEquals(schedule, ScheduleCodec.fromJson(ScheduleCodec.toJson(schedule)))
         assertEquals(
             WatchConfig(leadMinutes = 15),
-            ScheduleCodec.fromJson("""{"semesterStart":"$semester","courses":[],"cfg":{"leadMinutes":15,"keepScreenMinutes":5}}""").config,
+            ScheduleCodec.fromJson("""{"semesterStart":"$semester","courses":[],"cfg":{"leadMinutes":15,"keepScreenMinutes":5,"showCountdown":true}}""").config,
         )
         assertEquals(payload, ScheduleCodec.fromJson(ScheduleCodec.toJson(payload)))
         assertEquals("08:00", formatMin(480))
@@ -66,6 +66,31 @@ class SharedTests {
         assertTrue(ScheduleEngine.isOffDay(monday, schedule.holidays, true))
         assertFalse(ScheduleEngine.isOffDay(monday, schedule.holidays, false))
         assertEquals(later, next(switchTime, true, schedule.copy(workdays = setOf(semester)))?.course)
+    }
+
+    @Test
+    fun mergesConsecutiveIdenticalClassesIntoSingleClassAndSingleReminder() {
+        val part1 = CourseItem("p1", "高数", "教A-302", "王老师", 1, 480, 525, "1-18")
+        val part2 = CourseItem("p2", "高数", "教A-302", "王老师", 1, 535, 580, "1-18")
+        val diffRoom = CourseItem("p3", "高数", "实验楼101", "王老师", 1, 590, 635, "1-18")
+        val afternoon = CourseItem("p4", "高数", "教A-302", "王老师", 1, 840, 885, "1-18")
+        val schedule = SchedulePayload(semester, listOf(part2, part1, diffRoom, afternoon))
+
+        val merged = ScheduleEngine.mergeConsecutiveSameCourses(schedule.courses)
+        assertEquals(3, merged.size)
+        assertEquals(480, merged[0].startMin)
+        assertEquals(580, merged[0].endMin)
+        assertEquals("p1", merged[0].id)
+        assertEquals("p3", merged[1].id)
+        assertEquals("p4", merged[2].id)
+
+        // After reminding for part1 (08:00), the next reminder skips part2 (08:55) and goes straight to diffRoom (09:50).
+        val at0805 = epoch("2026-09-07T08:05:00Z")
+        val nextReminder = ScheduleEngine.findNextReminderTrigger(
+            schedule, at0805, ZoneOffset.UTC, leadMinutes = 10, skipHolidays = true,
+            lastNotifiedKey = "p1@${epoch("2026-09-07T08:00:00Z")}",
+        )
+        assertEquals("p3", nextReminder?.course?.id)
     }
 
     @Test

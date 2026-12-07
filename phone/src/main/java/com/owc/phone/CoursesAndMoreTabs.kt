@@ -233,7 +233,6 @@ internal fun MainActivity.morePage(body: LinearLayout, animate: Boolean) = with(
         }
         settingToggle("震动提醒", colors, cfg.vibrate) { value -> watch({ it.copy(vibrate = value) }) }
         settingToggle("主屏显示教室", colors, cfg.showRoom) { value -> watch({ it.copy(showRoom = value) }) }
-        settingToggle("主屏显示倒计时", colors, cfg.showCountdown) { value -> watch({ it.copy(showCountdown = value) }) }
         settingToggle("主屏显示周次", colors, cfg.showWeek) { value -> watch({ it.copy(showWeek = value) }) }
     }.also { if (animate) it.animateStagger(2) }
 
@@ -290,11 +289,21 @@ internal fun MainActivity.morePage(body: LinearLayout, animate: Boolean) = with(
             watch({ it.copy(skipHolidays = value) })
         }
         settingRow("联网更新法定节假日", colors, trailing = "${state.holidays.size} 天") { fetchHolidays() }
-        settingToggle("手机课程通知", colors, state.phoneNotifyEnabled) { value ->
+        settingToggle(
+            "手机灵动岛课程通知",
+            colors,
+            state.phoneNotifyEnabled,
+            subtitle = "课前弹出实况灵动岛（适配 Android 16 实况通知 / 流体云 / 超级岛），上课全程进度追踪，下课自动收起",
+        ) { value ->
             val saved = commit(state.copy(phoneNotifyEnabled = value), redraw = false)
             if (saved && value) withPermissions(notificationPermissions()) {
                 PhoneAlarm.reschedule(this@morePage)
                 if (!PhoneAlarm.canNotify(this@morePage)) message("请在系统设置中允许通知")
+                else if (PhoneAlarm.canPostPromoted(this@morePage) == false) {
+                    message("请在「实况灵动岛权限」中允许实况显示")
+                }
+            } else if (saved && !value) {
+                PhoneAlarm.cancelLiveIsland(this@morePage)
             }
             saved
         }
@@ -303,10 +312,60 @@ internal fun MainActivity.morePage(body: LinearLayout, animate: Boolean) = with(
                 commit(state.copy(phoneLeadMinutes = it))
             }
         }
-        settingRow("通知渠道设置", colors, subtitle = "开启悬浮通知以获得更好体验") {
-            PhoneAlarm.openChannelSettings(this@morePage)
+        val promotedState = PhoneAlarm.canPostPromoted(this@morePage)
+        settingRow(
+            title = if (PhoneAlarm.isLiveIslandSupportedApi()) "实况灵动岛权限设置" else "通知渠道与锁屏显示设置",
+            colors = colors,
+            subtitle = if (PhoneAlarm.isLiveIslandSupportedApi()) {
+                "开启系统实况通知（流体云 / 超级岛 / 状态栏胶囊）以获得最佳效果"
+            } else {
+                "开启锁屏显示与悬浮通知以获得实时课程卡片体验"
+            },
+            trailing = when (promotedState) {
+                true -> "已开启"
+                false -> "去开启"
+                null -> null
+            },
+        ) {
+            PhoneAlarm.openPromotionOrChannelSettings(this@morePage)
+        }
+        settingRow("预览灵动岛效果", colors, subtitle = "立即发送一条 2 分钟实时课程灵动岛预览") {
+            withPermissions(notificationPermissions()) {
+                message(PhoneAlarm.showPreviewIsland(this@morePage))
+            }
         }
     }.also { if (animate) it.animateStagger(5) }
+
+    val (photoCount, photoBytes) = CoursePhotoStore.stats(this@morePage)
+    sectionTitle("课程照片备注", colors)
+    cardGroup(colors) {
+        settingRow(
+            title = "删除全部课程照片",
+            colors = colors,
+            subtitle = if (photoCount > 0) {
+                "共 $photoCount 张照片备注（占用 ${CoursePhotoStore.formatBytes(photoBytes)}），均保存在应用私有空间"
+            } else {
+                "暂无课程照片 · 单击课程卡片可拉起系统原生相机拍照，相册导入使用隐私安全模式"
+            },
+            trailing = if (photoCount > 0) "$photoCount 张" else "0 张",
+        ) {
+            if (photoCount == 0) {
+                message("当前没有已保存的课程照片")
+            } else {
+                glassConfirmSheet(
+                    title = "删除全部课程照片？",
+                    message = "将永久清空全部 $photoCount 张课程照片备注（释放 ${CoursePhotoStore.formatBytes(photoBytes)}），不会影响系统相册原图。",
+                    confirmText = "全部删除",
+                    danger = true,
+                ) {
+                    val removed = CoursePhotoStore.deleteAll(this@morePage)
+                    updateAllWidgets(this@morePage)
+                    render(keepScroll = true, animate = false)
+                    message("已删除全部 $removed 张课程照片")
+                }
+            }
+        }
+    }.also { if (animate) it.animateStagger(6) }
 }
 
 private fun MainActivity.minutePicker(title: String, current: Int, options: IntArray, onSave: (Int) -> Boolean) {
@@ -368,6 +427,7 @@ private fun MainActivity.deleteSemester() {
     ) {
         val remaining = state.semesters.filterNot { it.id == semester.id }
             .ifEmpty { listOf(PhoneStore.newSemester("默认学期")) }
+        CoursePhotoStore.deleteForSemester(this, semester.id)
         selectSemester(state.copy(semesters = remaining, activeId = remaining.first().id))
     }
 }

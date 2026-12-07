@@ -249,15 +249,14 @@ internal fun SchedulePayload.classesFrom(
     while (date <= end) {
         val week = ScheduleEngine.weekNumber(start, date)
         if (!ScheduleEngine.isOffDay(date, holidays, config?.skipHolidays == true) || date.toString() in workdays) {
-            for ((course, weeks) in byDay[date.dayOfWeek.value].orEmpty()) {
-                if (week in weeks) {
-                    fun time(minute: Int) = date.atTime(minute / 60, minute % 60).atZone(zone).toInstant().toEpochMilli()
-                    yield(UpcomingClass(course, time(course.startMin), time(course.endMin), date, week))
-                }
+            val dayCourses = byDay[date.dayOfWeek.value].orEmpty()
+                .filter { (_, weeks) -> week in weeks }
+                .map { (course, _) -> course }
+            for (course in ScheduleEngine.mergeConsecutiveSameCourses(dayCourses)) {
+                fun time(minute: Int) = date.atTime(minute / 60, minute % 60).atZone(zone).toInstant().toEpochMilli()
+                yield(UpcomingClass(course, time(course.startMin), time(course.endMin), date, week))
             }
         }
         date = date.plusDays(1)
     }
 }
-
-internal const val NEXT_CLASS_GRACE_MS = 10 * 60_000L

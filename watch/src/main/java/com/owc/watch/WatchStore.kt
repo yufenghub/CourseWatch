@@ -51,11 +51,16 @@ object WatchStore {
     }
 
     fun loadConfig(context: Context): WatchConfig = with(prefs(context)) {
+        val showRoom = if (!getBoolean("room_default_v2", false)) {
+            edit().putBoolean("showRoom", true).putBoolean("room_default_v2", true).apply()
+            true
+        } else {
+            getBoolean("showRoom", defaults.showRoom)
+        }
         WatchConfig(
             leadMinutes = getInt("leadMinutes", defaults.leadMinutes),
             vibrate = getBoolean("vibrate", defaults.vibrate),
-            showRoom = getBoolean("showRoom", defaults.showRoom),
-            showCountdown = getBoolean("showCountdown", defaults.showCountdown),
+            showRoom = showRoom,
             showWeek = getBoolean("showWeek", defaults.showWeek),
             skipHolidays = getBoolean("skipHolidays", defaults.skipHolidays),
         )
@@ -66,9 +71,10 @@ object WatchStore {
             .putInt("leadMinutes", config.leadMinutes)
             .putBoolean("vibrate", config.vibrate)
             .putBoolean("showRoom", config.showRoom)
-            .putBoolean("showCountdown", config.showCountdown)
+            .putBoolean("room_default_v2", true)
             .putBoolean("showWeek", config.showWeek)
             .putBoolean("skipHolidays", config.skipHolidays)
+            .remove("showCountdown")
             .apply()
     }
 
