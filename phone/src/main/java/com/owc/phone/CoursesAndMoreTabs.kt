@@ -2,6 +2,7 @@ package com.owc.phone
 
 import android.graphics.Color
 import android.graphics.Typeface
+import android.os.Build
 import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
@@ -310,6 +311,19 @@ internal fun MainActivity.morePage(body: LinearLayout, animate: Boolean) = with(
         settingRow("手机提前提醒", colors, trailing = if (state.phoneLeadMinutes == 0) "不提前" else "${state.phoneLeadMinutes} 分钟") {
             minutePicker("手机提前提醒", state.phoneLeadMinutes, WatchConfig.LEAD_MINUTE_OPTIONS) {
                 commit(state.copy(phoneLeadMinutes = it))
+            }
+        }
+        if (Build.VERSION.SDK_INT >= 31) {
+            val exactAlarmsAllowed = PhoneAlarm.canScheduleExactAlarms(this@morePage)
+            settingRow(
+                "准时提醒权限",
+                colors,
+                subtitle = "允许「闹钟和提醒」，让课程通知按设定时间发送",
+                trailing = if (exactAlarmsAllowed) "已开启" else "去开启",
+            ) {
+                if (!PhoneAlarm.openExactAlarmSettings(this@morePage)) {
+                    message("请在系统设置的「闹钟和提醒」中允许 OWC 课表")
+                }
             }
         }
         val promotedState = PhoneAlarm.canPostPromoted(this@morePage)

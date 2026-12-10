@@ -134,7 +134,7 @@ class MainActivity : Activity() {
         }
         PhoneAlarm.reschedule(this)
         updateAllWidgets(this)
-        if (tab == 0 || tab == 1) render(keepScroll = true, animate = false)
+        if (tab != 2) render(keepScroll = true, animate = false)
     }
 
     override fun onPause() {

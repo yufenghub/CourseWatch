@@ -15,6 +15,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -85,7 +86,7 @@ object PhoneAlarm {
         val pending = PendingIntent.getBroadcast(context, reqCode, intent, FLAGS or PendingIntent.FLAG_UPDATE_CURRENT)
         val fireAt = maxOf(at, System.currentTimeMillis() + 500L)
         try {
-            if (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()) {
+            if (canScheduleExactAlarms(context)) {
                 alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, fireAt, pending)
             } else {
                 alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, fireAt, pending)
@@ -103,6 +104,18 @@ object PhoneAlarm {
     }
 
     internal fun refreshWidgetsAt(context: Context, time: Long?) = arm(context, ACTION_WIDGET, time)
+
+    internal fun canScheduleExactAlarms(context: Context): Boolean =
+        Build.VERSION.SDK_INT < 31 || context.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() == true
+
+    internal fun openExactAlarmSettings(context: Context): Boolean = try {
+        context.startActivity(
+            Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.fromParts("package", context.packageName, null)),
+        )
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    }
 
     fun canNotify(context: Context): Boolean =
         (Build.VERSION.SDK_INT < 33 ||
@@ -482,7 +495,8 @@ class PhoneAlarmReceiver : BroadcastReceiver() {
                 updateAllWidgets(context)
             }
             PhoneAlarm.ACTION_WIDGET -> if (PhoneAlarm.consume(context, intent)) updateAllWidgets(context)
-            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED,
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED,
+            Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED,
             AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED -> {
                 PhoneAlarm.reschedule(context)
                 updateAllWidgets(context)
