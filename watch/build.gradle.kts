@@ -15,11 +15,24 @@ android {
         versionName = "2.1.0"
     }
 
+    signingConfigs {
+        create("release") {
+            val path = System.getenv("OWC_KEYSTORE_PATH")
+            if (!path.isNullOrBlank() && file(path).exists()) {
+                storeFile = file(path)
+                storePassword = System.getenv("OWC_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("OWC_KEY_ALIAS")
+                keyPassword = System.getenv("OWC_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("debug")
+            val rel = signingConfigs.getByName("release")
+            signingConfig = if (rel.storeFile != null) rel else signingConfigs.getByName("debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }
     }

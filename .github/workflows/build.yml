@@ -3,12 +3,22 @@ name: Build & Deploy OWC
 on:
   push:
     branches: [main]
+    tags: ['v*']
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: '可选：填写版本号（如 v2.1.1）即可在云端构建后自动发布 GitHub Release'
+        required: false
+        default: ''
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
+
+concurrency:
+  group: owc-ci-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build-apks:
@@ -20,20 +30,73 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
+
+      - name: Decode signing keystore
+        if: ${{ secrets.OWC_KEYSTORE_BASE64 != '' }}
+        env:
+          KEYSTORE_B64: ${{ secrets.OWC_KEYSTORE_BASE64 }}
+        run: |
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/owc.keystore"
+          echo "OWC_KEYSTORE_PATH=$RUNNER_TEMP/owc.keystore" >> "$GITHUB_ENV"
+
       - name: Run shared unit tests
         run: ./gradlew :shared:test --no-daemon
-      - name: Build Watch & Phone APKs
-        run: ./gradlew :watch:assembleDebug :watch:assembleRelease :phone:assembleDebug :phone:assembleRelease --no-daemon
+
+      - name: Build signed Watch & Phone Release APKs
+        env:
+          OWC_KEYSTORE_PASSWORD: ${{ secrets.OWC_KEYSTORE_PASSWORD }}
+          OWC_KEY_ALIAS: ${{ secrets.OWC_KEY_ALIAS }}
+          OWC_KEY_PASSWORD: ${{ secrets.OWC_KEY_PASSWORD }}
+        run: ./gradlew :watch:assembleRelease :phone:assembleRelease --no-daemon
+
+      - name: Verify APK signatures & stage versioned filenames
+        id: stage
+        run: |
+          VERSION=$(grep -m1 'versionName' phone/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
+          TAG="${{ github.event.inputs.release_tag }}"
+          if [[ -z "$TAG" && "${{ github.ref_type }}" == "tag" ]]; then
+            TAG="${{ github.ref_name }}"
+          fi
+          LABEL="${TAG:-v$VERSION}"
+          mkdir -p dist
+          cp phone/build/outputs/apk/release/phone-release.apk "dist/OWC-phone-${LABEL}.apk"
+          cp watch/build/outputs/apk/release/watch-release.apk "dist/OWC-watch-${LABEL}.apk"
+
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+          "$APKSIGNER" verify --print-certs "dist/OWC-phone-${LABEL}.apk" | grep -E 'Signer #1 certificate SHA-256'
+          "$APKSIGNER" verify --print-certs "dist/OWC-watch-${LABEL}.apk" | grep -E 'Signer #1 certificate SHA-256'
+
+          echo "label=$LABEL" >> "$GITHUB_OUTPUT"
+          echo "release_tag=$TAG" >> "$GITHUB_OUTPUT"
+          ls -lh dist/
+
+      - name: Clean up keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/owc.keystore"
+
       - uses: actions/upload-artifact@v4
         with:
-          name: owc-apks
-          path: |
-            watch/build/outputs/apk/debug/watch-debug.apk
-            watch/build/outputs/apk/release/watch-release.apk
-            phone/build/outputs/apk/debug/phone-debug.apk
-            phone/build/outputs/apk/release/phone-release.apk
+          name: owc-release-apks-${{ steps.stage.outputs.label }}
+          path: dist/*.apk
+          retention-days: 90
+
+      - name: Publish GitHub Release
+        if: ${{ steps.stage.outputs.release_tag != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.stage.outputs.release_tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/*.apk --clobber
+          else
+            gh release create "$TAG" dist/*.apk \
+              --title "OWC 课表 $TAG" \
+              --generate-notes \
+              --latest
+          fi
 
   deploy-web:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
