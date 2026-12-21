@@ -253,7 +253,7 @@
         android:layout_height="0dp"
         android:layout_weight="1"
         android:gravity="center"
-        android:text="近期没有课程"
+        android:text="暂无课程"
         android:textColor="@color/widget_subtitle"
         android:textSize="15sp"
         android:visibility="gone" />

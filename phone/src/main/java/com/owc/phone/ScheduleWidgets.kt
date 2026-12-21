@@ -77,9 +77,8 @@ fun updateAllWidgets(context: Context) {
         val startId = if (isFirst) R.id.widget_first_start else R.id.widget_second_start
         val endId = if (isFirst) R.id.widget_first_end else R.id.widget_second_end
         val squareTimeId = if (isFirst) R.id.widget_first_square_time else R.id.widget_second_square_time
-        val place = course.room.ifBlank { "地点待填" }
-        val teacher = course.teacher.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""
         val dayPrefix = if (item.date == displayDate) "" else "${weekdayNames[item.date.dayOfWeek.value - 1]} · "
+        val meta = listOf(course.room, course.teacher).filter(String::isNotBlank).joinToString(" · ")
         val startText = formatMin(course.startMin)
         val endText = formatMin(course.endMin)
         val hasPhotos = CoursePhotoStore.hasPhotosForOccurrence(
@@ -87,7 +86,7 @@ fun updateAllWidgets(context: Context) {
         )
         views.setTextViewText(titleId, course.name)
         views.setViewVisibility(noteId, if (hasPhotos) View.VISIBLE else View.GONE)
-        views.setTextViewText(detailId, "$dayPrefix$place$teacher")
+        views.setTextViewText(detailId, "$dayPrefix$meta".trimEnd(' ', '·'))
         views.setTextViewText(startId, startText)
         views.setTextViewText(endId, endText)
         views.setTextViewText(squareTimeId, "$dayPrefix$startText–$endText")
@@ -98,7 +97,7 @@ fun updateAllWidgets(context: Context) {
         val compact = provider == Widget2x1::class.java
         val square = provider == Widget2x2::class.java
         val views = RemoteViews(context.packageName, R.layout.widget_schedule).apply {
-            setTextViewText(R.id.widget_semester, semester.name.ifBlank { "我的课表" })
+            setTextViewText(R.id.widget_semester, semester.name.ifBlank { "课表" })
             setTextViewText(
                 R.id.widget_date,
                 "${displayDate.monthValue}.${displayDate.dayOfMonth} " +
@@ -117,10 +116,9 @@ fun updateAllWidgets(context: Context) {
             if (!compact && second != null) bindCourse(this, second, isFirst = false)
             if (compact && first != null) {
                 val c = first.course
-                setTextViewText(
-                    R.id.widget_first_detail,
-                    "${formatMin(c.startMin)}–${formatMin(c.endMin)} · ${c.room.ifBlank { "地点待填" }}",
-                )
+                val compactDetail = listOf("${formatMin(c.startMin)}–${formatMin(c.endMin)}", c.room)
+                    .filter(String::isNotBlank).joinToString(" · ")
+                setTextViewText(R.id.widget_first_detail, compactDetail)
             }
 
             if (compact || square) {

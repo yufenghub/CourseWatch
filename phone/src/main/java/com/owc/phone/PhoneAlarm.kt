@@ -138,8 +138,8 @@ object PhoneAlarm {
 
     private fun channel(context: Context): NotificationManager? =
         context.getSystemService(NotificationManager::class.java)?.apply {
-            val ch = NotificationChannel(CHANNEL_LIVE, "课程实况灵动岛", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "课前与上课期间在状态栏胶囊、锁屏与实况灵动岛展示当前课程进度"
+            val ch = NotificationChannel(CHANNEL_LIVE, "上课提醒", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "课前提醒与上课进度"
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
             createNotificationChannel(ch)
@@ -224,7 +224,7 @@ object PhoneAlarm {
      * status-bar capsule and expanded cover immediately.
      */
     fun showPreviewIsland(context: Context): String {
-        if (!canNotify(context)) return "请先在系统设置中开启通知权限"
+        if (!canNotify(context)) return "请先开启通知权限"
         val state = PhoneStore.load(context)
         val now = System.currentTimeMillis()
         val zone = ZoneId.systemDefault()
@@ -272,9 +272,9 @@ object PhoneAlarm {
         val promotedAllowed = canPostPromoted(context)
         val promotable = notification?.let { checkPromotableCharacteristics(it) }
         return when {
-            promotedAllowed == false -> "已发送预览（请在「实况灵动岛权限」中允许实况显示）"
-            promotedAllowed == true && promotable == true -> "已推送灵动岛实况预览（2分钟后自动收起）"
-            else -> "已推送灵动岛实时通知预览（2分钟后自动收起）"
+            promotedAllowed == false -> "已发送预览，请开启实况通知权限"
+            promotedAllowed == true && promotable == true -> "已发送预览，2分钟后收起"
+            else -> "已发送预览，2分钟后收起"
         }
     }
 

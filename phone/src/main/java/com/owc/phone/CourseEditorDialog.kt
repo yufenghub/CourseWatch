@@ -1,10 +1,13 @@
 package com.owc.phone
 
 import android.app.Activity
+import android.app.Dialog
 import android.app.TimePickerDialog
 import android.graphics.Color
+import android.graphics.Typeface
 import android.text.InputType
 import android.view.Gravity
+import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -13,30 +16,37 @@ import com.owc.shared.CourseItem
 import com.owc.shared.ScheduleEngine
 import com.owc.shared.formatMin
 import java.util.UUID
-import kotlin.math.abs
 
 internal fun Activity.form() = LinearLayout(this).apply {
     orientation = LinearLayout.VERTICAL
 }
 
 internal fun LinearLayout.caption(text: String) {
-    addView(context.label(text, 14f, PhoneColors(context).muted, true).apply {
-        setPadding(context.dp(2), context.dp(11), 0, context.dp(5))
+    addView(context.label(text, 13f, PhoneColors(context).muted, true).apply {
+        setPadding(context.dp(2), context.dp(10), 0, context.dp(5))
     })
 }
 
-internal fun LinearLayout.field(label: String, initial: String, type: Int = InputType.TYPE_CLASS_TEXT): EditText {
+internal fun LinearLayout.field(
+    label: String,
+    initial: String,
+    type: Int = InputType.TYPE_CLASS_TEXT,
+    hint: String? = null,
+    imeAction: Int = EditorInfo.IME_ACTION_DONE,
+): EditText {
     val colors = PhoneColors(context)
-    caption(label)
+    if (hint == null) caption(label)
     return EditText(context).apply {
         setSingleLine(true)
         inputType = type
-        textSize = 16f
+        imeOptions = imeAction
+        textSize = 15.5f
         setText(initial)
+        if (hint != null) this.hint = hint
         setTextColor(colors.ink)
         setHintTextColor(colors.muted)
-        background = context.rounded(colors.glassAlt, 14, colors.border)
-        setPadding(context.dp(14), context.dp(12), context.dp(14), context.dp(12))
+        background = context.rounded(colors.surfaceSubtle, 12)
+        setPadding(context.dp(14), context.dp(11), context.dp(14), context.dp(11))
         contentDescription = label
         this@field.addView(this, LinearLayout.LayoutParams(-1, -2))
     }
@@ -45,47 +55,35 @@ internal fun LinearLayout.field(label: String, initial: String, type: Int = Inpu
 internal fun Activity.showForm(
     title: String,
     body: LinearLayout,
-    neutral: Pair<String, () -> Unit>? = null,
+    headerAction: Pair<String, (Dialog) -> Unit>? = null,
+    headerActionDanger: Boolean = false,
     save: () -> String?,
-): android.app.Dialog {
+): Dialog {
     val colors = PhoneColors(this)
-    val maxH = (resources.displayMetrics.heightPixels * 0.58f).toInt()
-    return buildGlassSheet(title) { dialog, sheet ->
+    val maxH = (resources.displayMetrics.heightPixels * 0.62f).toInt()
+    return buildGlassSheet(
+        title = title,
+        showClose = false,
+        headerAction = headerAction,
+        headerActionDanger = headerActionDanger,
+    ) { dialog, sheet ->
         val scroll = MaxHeightScrollView(this, maxH).apply {
             addView(body)
         }
-        sheet.addView(scroll, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
-        val bar = LinearLayout(this)
-        if (neutral != null) {
-            bar.addView(pillButton(neutral.first, colors, primary = false, danger = true) {
-                dialog.dismiss()
-                neutral.second()
-            }, LinearLayout.LayoutParams(0, dp(48), 0.9f).apply { marginEnd = dp(8) })
+        sheet.addView(scroll, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+        val bar = LinearLayout(this).apply {
+            addView(neutralButton("取消", colors) { dialog.dismiss() },
+                LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
+            addView(pillButton("保存", colors, primary = true) {
+                val error = save()
+                if (error == null) dialog.dismiss() else Toast.makeText(this@showForm, error, Toast.LENGTH_SHORT).show()
+            }, LinearLayout.LayoutParams(0, -2, 1.3f))
         }
-        bar.addView(tonalButton("取消", colors) { dialog.dismiss() },
-            LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(8) })
-        bar.addView(pillButton("保存", colors, primary = true) {
-            val error = save()
-            if (error == null) dialog.dismiss() else Toast.makeText(this@showForm, error, Toast.LENGTH_SHORT).show()
-        }, LinearLayout.LayoutParams(0, dp(48), 1.2f))
         sheet.addView(bar)
     }
 }
 
 object CourseEditorDialog {
-    private fun findPeriodRange(periods: List<PeriodSlot>, startMin: Int, endMin: Int): Pair<Int, Int> {
-        if (periods.isEmpty()) return 0 to 0
-        val s = periods.indexOfFirst { it.startMin == startMin }
-            .takeIf { it >= 0 }
-            ?: periods.indices.minByOrNull { abs(periods[it].startMin - startMin) }
-            ?: 0
-        val e = periods.indexOfLast { it.endMin == endMin }
-            .takeIf { it >= s }
-            ?: periods.indices.minByOrNull { abs(periods[it].endMin - endMin) }?.coerceAtLeast(s)
-            ?: s
-        return s to e
-    }
-
     fun show(
         activity: Activity,
         periods: List<PeriodSlot>,
@@ -93,50 +91,110 @@ object CourseEditorDialog {
         initialWeekday: Int = 1,
         initialStartMin: Int? = null,
         initialEndMin: Int? = null,
+        presetName: String = "",
+        presetTeacher: String = "",
         totalWeeks: Int = 18,
         defaultColor: Int = coursePalette.first().second,
-        photoActionLabel: String? = null,
-        onPhotoAction: (() -> Unit)? = null,
         onDelete: (() -> Unit)? = null,
         onSave: (CourseItem) -> Boolean,
     ) = with(activity) {
         val colors = PhoneColors(this)
         val body = form()
-        val name = body.field("课程名称", course?.name.orEmpty())
-        val room = body.field("教室 / 地点", course?.room.orEmpty())
-        val teacher = body.field("教师", course?.teacher.orEmpty())
-        val day = GlassSelector(this, "上课日", weekdayNames, (course?.weekday ?: initialWeekday) - 1)
-        body.addView(day.view)
 
-        var start = course?.startMin ?: initialStartMin ?: periods.first().startMin
-        var end = course?.endMin ?: initialEndMin ?: periods.first().endMin
+        val name = body.field(
+            label = "课程名称",
+            initial = course?.name ?: presetName,
+            hint = "课程名称",
+            imeAction = EditorInfo.IME_ACTION_NEXT,
+        )
 
-        body.caption("上课时间（优先选课表节次，支持自定义）")
-        val timeRow = LinearLayout(this)
-        body.addView(timeRow)
+        val metaRow = LinearLayout(this).apply {
+            setPadding(0, dp(8), 0, 0)
+        }
+        val roomHost = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val room = roomHost.field(
+            label = "教室",
+            initial = course?.room.orEmpty(),
+            hint = "教室（选填）",
+            imeAction = EditorInfo.IME_ACTION_NEXT,
+        )
+        val teacherHost = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val teacher = teacherHost.field(
+            label = "教师",
+            initial = course?.teacher ?: presetTeacher,
+            hint = "教师（选填）",
+            imeAction = EditorInfo.IME_ACTION_DONE,
+        )
+        metaRow.addView(roomHost, LinearLayout.LayoutParams(0, -2, 1.15f).apply { marginEnd = dp(8) })
+        metaRow.addView(teacherHost, LinearLayout.LayoutParams(0, -2, 1f))
+        body.addView(metaRow)
+
+        // Inline 7-day selector bar
+        body.caption("星期")
+        var selectedWeekday = (course?.weekday ?: initialWeekday).coerceIn(1, 7)
+        val dayViews = mutableListOf<TextView>()
+        fun refreshDays() {
+            dayViews.forEachIndexed { idx, tv ->
+                val active = (idx + 1) == selectedWeekday
+                tv.setTextColor(if (active) colors.onAccent else colors.ink)
+                tv.setTypeface(null, if (active) Typeface.BOLD else Typeface.NORMAL)
+                tv.background = glassRipple(if (active) colors.accent else colors.surfaceSubtle, 10)
+            }
+        }
+        val dayRow = LinearLayout(this)
+        weekdayShortNames.forEachIndexed { idx, shortName ->
+            val tv = TextView(this).apply {
+                text = shortName
+                textSize = 14f
+                gravity = Gravity.CENTER
+                setOnClickListener {
+                    selectedWeekday = idx + 1
+                    refreshDays()
+                }
+            }
+            dayViews += tv
+            dayRow.addView(tv, LinearLayout.LayoutParams(0, dp(38), 1f).apply {
+                if (idx < 6) marginEnd = dp(5)
+            })
+        }
+        refreshDays()
+        body.addView(dayRow)
+
+        val firstPeriod = periods.firstOrNull()
+        val defaultStart = firstPeriod?.startMin ?: 480
+        val defaultEnd = periods.getOrNull(1)?.takeIf { firstPeriod != null && it.startMin - firstPeriod.endMin < 60 }?.endMin
+            ?: firstPeriod?.endMin ?: 570
+        var start = course?.startMin ?: initialStartMin ?: defaultStart
+        var end = course?.endMin ?: initialEndMin ?: defaultEnd
+
+        body.caption("时间")
+        val timeRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         lateinit var startButton: TextView
         lateinit var endButton: TextView
         fun startTag(): String {
             val matched = periods.firstOrNull { it.startMin == start }
-            return if (matched != null) "开始 第${matched.index}节 ${formatMin(start)}" else "开始 ${formatMin(start)}"
+            return if (matched != null) "第${matched.index}节 ${formatMin(start)}" else formatMin(start)
         }
         fun endTag(): String {
             val matched = periods.firstOrNull { it.endMin == end }
-            return if (matched != null) "结束 第${matched.index}节 ${formatMin(end)}" else "结束 ${formatMin(end)}"
+            return if (matched != null) "第${matched.index}节 ${formatMin(end)}" else formatMin(end)
         }
         fun refreshTimes() {
-            startButton.text = startTag()
-            endButton.text = endTag()
+            startButton.text = "${startTag()} ▾"
+            endButton.text = "${endTag()} ▾"
         }
-        startButton = tonalButton(startTag(), colors) {
+        startButton = neutralButton("", colors, compact = true) {
             val exactIdx = periods.indexOfFirst { it.startMin == start }
-            val items = periods.map { "第${it.index}节 开始 · ${formatMin(it.startMin)}" } + "自行调整时间…"
+            val items = periods.map { "第${it.index}节  ${formatMin(it.startMin)}" } + "自定义时间"
             val preselect = if (exactIdx >= 0) exactIdx else items.lastIndex
-            glassSingleChoiceSheet("选择开始时间", items, preselect) { which ->
+            glassSingleChoiceSheet("开始时间", items, preselect) { which ->
                 if (which < periods.size) {
                     val slot = periods[which]
                     start = slot.startMin
-                    if (end <= start) end = slot.endMin
+                    if (end <= start) {
+                        val nextSlot = periods.getOrNull(which + 1)
+                        end = if (nextSlot != null && nextSlot.startMin - slot.endMin < 60) nextSlot.endMin else slot.endMin
+                    }
                     refreshTimes()
                 } else {
                     TimePickerDialog(activity, { _, h, m ->
@@ -146,14 +204,13 @@ object CourseEditorDialog {
                 }
             }
         }.apply {
-            textSize = 13.5f
-            setPadding(dp(10), dp(10), dp(10), dp(10))
+            fontFeatureSettings = "tnum"
         }
-        endButton = tonalButton(endTag(), colors) {
+        endButton = neutralButton("", colors, compact = true) {
             val exactIdx = periods.indexOfLast { it.endMin == end }
-            val items = periods.map { "第${it.index}节 结束 · ${formatMin(it.endMin)}" } + "自行调整时间…"
+            val items = periods.map { "第${it.index}节  ${formatMin(it.endMin)}" } + "自定义时间"
             val preselect = if (exactIdx >= 0) exactIdx else items.lastIndex
-            glassSingleChoiceSheet("选择结束时间", items, preselect) { which ->
+            glassSingleChoiceSheet("结束时间", items, preselect) { which ->
                 if (which < periods.size) {
                     val slot = periods[which]
                     end = slot.endMin
@@ -167,44 +224,51 @@ object CourseEditorDialog {
                 }
             }
         }.apply {
-            textSize = 13.5f
-            setPadding(dp(10), dp(10), dp(10), dp(10))
+            fontFeatureSettings = "tnum"
         }
-        timeRow.addView(startButton, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(8) })
-        timeRow.addView(endButton, LinearLayout.LayoutParams(0, dp(46), 1f))
-        body.addView(tonalButton("按节次快捷选择", colors) {
-            val (curStart, curEnd) = findPeriodRange(periods, start, end)
-            pickPeriods(activity, periods, curStart, curEnd) { first, last ->
-                start = first.startMin
-                end = last.endMin
-                refreshTimes()
-            }
-        }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
+        refreshTimes()
+        timeRow.addView(startButton, LinearLayout.LayoutParams(0, -2, 1f))
+        timeRow.addView(label("—", 14f, colors.muted).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(8), 0, dp(8), 0)
+        })
+        timeRow.addView(endButton, LinearLayout.LayoutParams(0, -2, 1f))
+        body.addView(timeRow)
 
         val safeTotalWeeks = totalWeeks.coerceIn(1, 30)
         var weeks = course?.weeks ?: "1-$safeTotalWeeks"
-        body.caption("上课周次（本学期共 ${safeTotalWeeks} 周）")
+        body.caption("周次")
         lateinit var weekBtn: TextView
-        weekBtn = tonalButton("周次 · 第 $weeks 周", colors) {
-            pickWeeks(activity, weeks, safeTotalWeeks) {
-                weeks = it
-                weekBtn.text = "周次 · 第 $weeks 周"
+        weekBtn = neutralButton("第 $weeks 周 ▾", colors, compact = true) {
+            multiWeekGridSheet(
+                title = "选择周次",
+                totalWeeks = safeTotalWeeks,
+                initialSelected = ScheduleEngine.parseWeeks(weeks),
+            ) { picked ->
+                if (picked.isEmpty()) "请至少选择一周" else {
+                    weeks = formatWeeksCompact(picked)
+                    weekBtn.text = "第 $weeks 周 ▾"
+                    null
+                }
             }
+        }.apply {
+            fontFeatureSettings = "tnum"
         }
-        body.addView(weekBtn, LinearLayout.LayoutParams(-1, dp(46)))
+        body.addView(weekBtn, LinearLayout.LayoutParams(-1, -2))
 
-        body.caption("卡片颜色")
+        // Evenly spaced 2x6 color dots aligned with the 7-day bar
+        body.caption("颜色")
         var selectedColor = course?.color?.takeIf { it != 0 } ?: defaultColor
         val swatchBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(4), 0, dp(6))
+            setPadding(0, dp(2), 0, dp(4))
         }
         val swatches = mutableListOf<Pair<Int, TextView>>()
         fun refreshSwatches() {
             for ((swatchColor, view) in swatches) {
                 val active = swatchColor == selectedColor
                 view.text = if (active) "✓" else ""
-                view.background = rounded(swatchColor, 18, if (active) colors.ink else 0, if (active) 2 else 0)
+                view.background = glassRipple(swatchColor, 16, if (active) colors.ink else 0)
             }
         }
         coursePalette.chunked(6).forEach { chunk ->
@@ -213,44 +277,46 @@ object CourseEditorDialog {
                 setPadding(0, 0, 0, dp(8))
             }
             for ((_, swatchColor) in chunk) {
+                val cell = LinearLayout(this).apply { gravity = Gravity.CENTER }
                 val dot = TextView(this).apply {
                     gravity = Gravity.CENTER
-                    textSize = 15f
+                    textSize = 14f
                     setTextColor(Color.WHITE)
-                    attachSpringPress()
+                    setTypeface(typeface, Typeface.BOLD)
                     setOnClickListener {
                         selectedColor = swatchColor
                         refreshSwatches()
                     }
                 }
                 swatches += swatchColor to dot
-                row.addView(dot, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(10) })
+                cell.addView(dot, LinearLayout.LayoutParams(dp(32), dp(32)))
+                row.addView(cell, LinearLayout.LayoutParams(0, -2, 1f))
             }
             swatchBox.addView(row)
         }
         refreshSwatches()
         body.addView(swatchBox)
 
-        var hostDialog: android.app.Dialog? = null
-        if (!photoActionLabel.isNullOrBlank() && onPhotoAction != null) {
-            body.caption("课程照片备注")
-            body.addView(tonalButton(photoActionLabel, colors) {
-                hostDialog?.dismiss()
-                onPhotoAction()
-            }, LinearLayout.LayoutParams(-1, dp(46)).apply { bottomMargin = dp(4) })
-        }
-
-        val delete = onDelete?.let { action ->
-            "删除" to {
-                glassConfirmSheet("删除课程", "确定删除这条上课安排？", confirmText = "删除", danger = true) { action() }
+        // Delete confirms FIRST before dismissing editor so cancel never loses unsaved edits!
+        val deleteAction: Pair<String, (Dialog) -> Unit>? = onDelete?.let { action ->
+            "删除" to { editorDialog ->
+                glassConfirmSheet("删除课程", "确定删除这节课？", confirmText = "删除", danger = true) {
+                    editorDialog.dismiss()
+                    action()
+                }
                 Unit
             }
         }
-        hostDialog = showForm(if (course == null) "添加课程" else "编辑课程", body, delete) {
+        showForm(
+            title = if (course == null) "添加课程" else "编辑课程",
+            body = body,
+            headerAction = deleteAction,
+            headerActionDanger = deleteAction != null,
+        ) {
             val title = name.text.toString().trim()
             when {
                 title.isEmpty() -> "请输入课程名称"
-                start >= end -> "结束时间必须晚于开始时间"
+                start >= end -> "结束时间需晚于开始时间"
                 ScheduleEngine.parseWeeks(weeks).isEmpty() -> "请至少选择一周"
                 else -> {
                     val saved = onSave(CourseItem(
@@ -258,94 +324,59 @@ object CourseEditorDialog {
                         title,
                         room.text.toString().trim(),
                         teacher.text.toString().trim(),
-                        day.selectedIndex + 1,
+                        selectedWeekday,
                         start,
                         end,
                         weeks,
                         selectedColor,
                     ))
-                    if (saved) null else "未能保存课程"
+                    if (saved) null else "保存失败"
                 }
             }
         }
     }
 
-    internal fun pickColor(activity: Activity, current: Int, onPick: (Int) -> Unit) {
-        val names = coursePalette.map { it.first }
-        val index = coursePalette.indexOfFirst { it.second == current }.coerceAtLeast(0)
-        activity.glassSingleChoiceSheet("统一修改课程颜色", names, index) { which ->
-            onPick(coursePalette[which].second)
-        }
-    }
-
-    internal fun pickPeriods(
-        activity: Activity,
-        periods: List<PeriodSlot>,
-        initialStartIdx: Int = 0,
-        initialEndIdx: Int = initialStartIdx,
-        onPick: (PeriodSlot, PeriodSlot) -> Unit,
-    ) {
-        val body = activity.form()
-        val labels = periods.map(PeriodSlot::displayName)
-        val safeStart = initialStartIdx.coerceIn(0, (periods.size - 1).coerceAtLeast(0))
-        val safeEnd = initialEndIdx.coerceIn(safeStart, (periods.size - 1).coerceAtLeast(0))
-        val first = GlassSelector(activity, "开始节次", labels, safeStart)
-        val last = GlassSelector(activity, "结束节次", labels, safeEnd)
-        body.addView(first.view)
-        body.addView(last.view)
-        activity.showForm("选择节次", body) {
-            val from = first.selectedIndex
-            val to = last.selectedIndex
-            if (from > to) "结束节次不能早于开始节次" else {
-                onPick(periods[from], periods[to])
-                null
+    internal fun pickColor(activity: Activity, current: Int, onPick: (Int) -> Unit) = with(activity) {
+        val colors = PhoneColors(this)
+        buildGlassSheet("课程颜色") { dialog, sheet ->
+            val grid = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, dp(4), 0, dp(6))
             }
-        }
-    }
-
-    private fun pickWeeks(activity: Activity, initial: String, totalWeeks: Int, onPick: (String) -> Unit) {
-        val selected = ScheduleEngine.parseWeeks(initial)
-        val maxWeek = maxOf(totalWeeks, selected.maxOrNull() ?: totalWeeks)
-        val weeks = (1..maxWeek).toList()
-        val checked = BooleanArray(weeks.size) { weeks[it] in selected }
-        val half = (totalWeeks / 2).coerceAtLeast(1)
-        activity.glassMultiChoiceSheet(
-            title = "选择上课周次",
-            items = weeks.map { "第${it}周" },
-            initialChecked = checked,
-            quickLabel = "快捷选择：全选 / 单周 / 双周 / 前后半学期",
-            onQuick = { current, refresh ->
-                activity.glassActionSheet(
-                    "快捷选择周次",
-                    listOf(
-                        "全选 1–${totalWeeks} 周",
-                        "单周 (1–${totalWeeks})",
-                        "双周 (1–${totalWeeks})",
-                        "前半学期 (1–${half} 周)",
-                        "后半学期 (${half + 1}–${totalWeeks} 周)",
-                    ),
-                ) { mode ->
-                    for ((idx, wk) in weeks.withIndex()) {
-                        current[idx] = when (mode) {
-                            0 -> wk <= totalWeeks
-                            1 -> wk <= totalWeeks && wk % 2 == 1
-                            2 -> wk <= totalWeeks && wk % 2 == 0
-                            3 -> wk in 1..half
-                            else -> wk in (half + 1)..totalWeeks
+            coursePalette.chunked(4).forEach { chunk ->
+                val row = LinearLayout(this).apply { setPadding(0, 0, 0, dp(10)) }
+                for ((labelName, colorVal) in chunk) {
+                    val active = colorVal == current
+                    val cell = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER
+                        background = glassRipple(if (active) colors.surfaceSubtle else Color.TRANSPARENT, 12)
+                        setPadding(dp(4), dp(8), dp(4), dp(8))
+                        addView(TextView(context).apply {
+                            text = if (active) "✓" else ""
+                            textSize = 14f
+                            setTextColor(Color.WHITE)
+                            setTypeface(typeface, Typeface.BOLD)
+                            gravity = Gravity.CENTER
+                            background = context.rounded(colorVal, 16, if (active) colors.ink else 0, if (active) 2 else 0)
+                        }, LinearLayout.LayoutParams(dp(32), dp(32)))
+                        addView(label(labelName, 12f, if (active) colors.ink else colors.muted, bold = active).apply {
+                            setPadding(0, dp(5), 0, 0)
+                        })
+                        setOnClickListener {
+                            dialog.dismiss()
+                            onPick(colorVal)
                         }
                     }
-                    refresh()
+                    row.addView(cell, LinearLayout.LayoutParams(0, -2, 1f))
                 }
-            },
-        ) { result ->
-            val picked = weeks.filterIndexed { idx, _ -> result[idx] }
-            if (picked.isEmpty()) "请至少选择一周" else {
-                onPick(formatWeeksCompact(picked))
-                null
+                grid.addView(row)
             }
+            sheet.addView(grid)
         }
     }
 
+    /** Compress arbitrary week sets cleanly (e.g., 1-16, 1-15(单), 1-4,9-12). */
     internal fun formatWeeksCompact(weeks: List<Int>): String {
         val sorted = weeks.distinct().sorted()
         if (sorted.isEmpty()) return "1-18"
@@ -357,8 +388,27 @@ object CourseEditorDialog {
                 return "${sorted.first()}-${sorted.last()}$parity"
             }
         }
-        return sorted.joinToString(",")
+        val runs = mutableListOf<String>()
+        var runStart = sorted.first()
+        var runPrev = runStart
+        fun flush() {
+            runs += when {
+                runPrev == runStart -> "$runStart"
+                runPrev == runStart + 1 -> "$runStart,$runPrev"
+                else -> "$runStart-$runPrev"
+            }
+        }
+        for (i in 1 until sorted.size) {
+            val w = sorted[i]
+            if (w == runPrev + 1) {
+                runPrev = w
+            } else {
+                flush()
+                runStart = w
+                runPrev = w
+            }
+        }
+        flush()
+        return runs.joinToString(",")
     }
 }
-
-internal fun PeriodSlot.displayName() = "第${index}节 · ${formatMin(startMin)}–${formatMin(endMin)}"

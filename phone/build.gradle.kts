@@ -11,8 +11,8 @@ android {
         applicationId = "com.owc.phone"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "2.1.1"
+        versionCode = 5
+        versionName = "2.2.0"
         ndk {
             abiFilters += listOf("arm64-v8a")
         }

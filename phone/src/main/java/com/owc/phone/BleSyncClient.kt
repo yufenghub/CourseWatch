@@ -45,7 +45,11 @@ class BleSyncClient(private val context: Context) {
     private var stopScan: (() -> Unit)? = null
     private var active: Transfer? = null
 
-    fun scan(onFound: (WatchTarget) -> Unit, onError: (String) -> Unit) = onMain {
+    fun scan(
+        onFound: (WatchTarget) -> Unit,
+        onError: (String) -> Unit,
+        onFinished: (() -> Unit)? = null,
+    ) = onMain {
         stopScanning()
         val targets = mutableMapOf<String, WatchTarget>()
         val adapter = runCatching {
@@ -73,7 +77,7 @@ class BleSyncClient(private val context: Context) {
                     val name = record.deviceName?.takeIf { it.isNotBlank() } ?: deviceName(device)
                     val paired = previous?.bonded == true ||
                         runCatching { device.bondState == BluetoothDevice.BOND_BONDED }.getOrDefault(false)
-                    val target = WatchTarget(device, "$name · 蓝牙直连", fromBleScan = true, bonded = paired)
+                    val target = WatchTarget(device, name, fromBleScan = true, bonded = paired)
                     targets[device.address] = target
                     onFound(target)
                 }
@@ -82,7 +86,8 @@ class BleSyncClient(private val context: Context) {
         val timeout = Runnable {
             if (stopScan === cancel) {
                 stopScanning()
-                if (targets.isEmpty()) onError("未找到手表，请在手表上打开蓝牙接收页面")
+                if (targets.isEmpty()) onError("未搜到手表，请在手表打开接收页面")
+                else onFinished?.invoke()
             }
         }
         cancel = {
@@ -98,7 +103,7 @@ class BleSyncClient(private val context: Context) {
             watchNameParts.none { name.contains(it, ignoreCase = true) }
         }) {
             if (stopScan !== cancel) break
-            val target = WatchTarget(device, "$name · 已配对", fromBleScan = false, bonded = true)
+            val target = WatchTarget(device, name, fromBleScan = false, bonded = true)
             targets[device.address] = target
             onFound(target)
         }
@@ -148,7 +153,7 @@ class BleSyncClient(private val context: Context) {
     ) = onMain {
         stopScanning()
         if (active != null) {
-            handler.post { onDone(Result.failure(IllegalStateException("蓝牙传输正在进行"))) }
+            handler.post { onDone(Result.failure(IllegalStateException("正在同步，请稍候"))) }
             return@onMain
         }
         val transfer = Transfer(context.applicationContext, target, encode, onProgress, onDone)
@@ -208,7 +213,7 @@ class BleSyncClient(private val context: Context) {
         @Volatile private var closed = false
         private var socket: BluetoothSocket? = null
         private val timeout = Runnable {
-            onDone(Result.failure(IllegalStateException("手表连接或传输超时")))
+            onDone(Result.failure(IllegalStateException("连接超时，请重试")))
         }
 
         fun start() {
@@ -241,7 +246,7 @@ class BleSyncClient(private val context: Context) {
                 output.write(frame)
                 output.flush()
                 if (frame[0] == BleProtocol.BEGIN) {
-                    check(readReply(input) == "READY") { "手表未确认开始接收" }
+                    check(readReply(input) == "READY") { "手表无响应，请重试" }
                 }
                 handler.post {
                     if (!closed) {
@@ -250,7 +255,7 @@ class BleSyncClient(private val context: Context) {
                     }
                 }
             }
-            return readReply(input).also { check(it != "READY") { "手表未确认接收完成" } }
+            return readReply(input).also { check(it != "READY") { "手表无响应，请重试" } }
         }
 
         private fun readReply(input: DataInputStream): String {
@@ -258,7 +263,7 @@ class BleSyncClient(private val context: Context) {
             if (message.startsWith(BleProtocol.ERR_PREFIX)) {
                 error(message.removePrefix(BleProtocol.ERR_PREFIX))
             }
-            check(message.startsWith(BleProtocol.OK_PREFIX)) { "手表返回了无效响应" }
+            check(message.startsWith(BleProtocol.OK_PREFIX)) { "手表无响应，请重试" }
             return message.removePrefix(BleProtocol.OK_PREFIX)
         }
 
@@ -291,7 +296,7 @@ class BleSyncClient(private val context: Context) {
         private var index = 0
         private var ready = false
         private var reply: String? = null
-        private val timeout = Runnable { fail("手表连接或传输超时") }
+        private val timeout = Runnable { fail("连接超时，请重试") }
         private val mtuFallback = Runnable { onFallback(Phase.MTU, ::discover) }
         private val readyFallback = Runnable { onFallback(Phase.READY, ::writeNext) }
 
@@ -327,7 +332,7 @@ class BleSyncClient(private val context: Context) {
 
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) = onMain(gatt) {
             check(status == BluetoothGatt.GATT_SUCCESS && newState != BluetoothProfile.STATE_DISCONNECTED) {
-                "手表连接已断开（$status）"
+                "连接已断开"
             }
             if (newState == BluetoothProfile.STATE_CONNECTED && phase == Phase.CONNECT) {
                 runCatching { gatt.javaClass.getMethod("refresh").invoke(gatt) }
@@ -347,23 +352,23 @@ class BleSyncClient(private val context: Context) {
             handler.removeCallbacks(mtuFallback)
             phase = Phase.DISCOVER
             armTimeout()
-            if (gatt?.discoverServices() != true) fail("无法发现手表服务")
+            if (gatt?.discoverServices() != true) fail("连接异常，请重试")
         }
 
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) = onMain(gatt) {
             if (phase != Phase.DISCOVER) return@onMain
-            check(status == BluetoothGatt.GATT_SUCCESS) { "查找手表服务失败（$status）" }
-            val service = checkNotNull(gatt.getService(serviceId)) { "手表未开放课表服务" }
+            check(status == BluetoothGatt.GATT_SUCCESS) { "连接异常，请重试" }
+            val service = checkNotNull(gatt.getService(serviceId)) { "手表未打开接收页面" }
             writer = checkNotNull(service.getCharacteristic(UUID.fromString(BleProtocol.CHAR_WRITE_UUID))) {
-                "手表缺少课表写入服务"
+                "手表未打开接收页面"
             }
             val notify = checkNotNull(service.getCharacteristic(UUID.fromString(BleProtocol.CHAR_NOTIFY_UUID))) {
-                "手表缺少接收确认服务"
+                "手表未打开接收页面"
             }
             val descriptor = checkNotNull(notify.getDescriptor(UUID.fromString(BleProtocol.CCCD_UUID))) {
-                "手表缺少通知描述符"
+                "连接异常，请重试"
             }
-            check(gatt.setCharacteristicNotification(notify, true)) { "无法启用手表通知" }
+            check(gatt.setCharacteristicNotification(notify, true)) { "连接异常，请重试" }
             phase = Phase.SUBSCRIBE
             armTimeout()
             val value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
@@ -373,13 +378,13 @@ class BleSyncClient(private val context: Context) {
                 descriptor.value = value
                 gatt.writeDescriptor(descriptor)
             }
-            check(started) { "无法订阅手表确认" }
+            check(started) { "连接异常，请重试" }
         }
 
         override fun onDescriptorWrite(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) =
             onMain(gatt) {
                 if (phase != Phase.SUBSCRIBE) return@onMain
-                check(status == BluetoothGatt.GATT_SUCCESS) { "订阅手表确认失败（$status）" }
+                check(status == BluetoothGatt.GATT_SUCCESS) { "连接异常，请重试" }
                 frames = encode((mtu - 6).coerceIn(17, 180))
                 writeNext()
             }
@@ -399,14 +404,14 @@ class BleSyncClient(private val context: Context) {
                 characteristic.value = value
                 connection.writeCharacteristic(characteristic)
             }
-            if (!started) fail("无法写入课表数据")
+            if (!started) fail("发送中断，请重试")
         }
 
         override fun onCharacteristicWrite(
             gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int,
         ) = onMain(gatt) {
             if (phase != Phase.WRITE || characteristic.uuid != writer?.uuid) return@onMain
-            check(status == BluetoothGatt.GATT_SUCCESS) { "手表写入失败（$status）" }
+            check(status == BluetoothGatt.GATT_SUCCESS) { "发送中断，请重试" }
             val packet = frames[index++][0]
             onProgress(index * 100 / frames.size)
             if (this.gatt !== gatt) return@onMain

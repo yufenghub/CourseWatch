@@ -9,11 +9,9 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
-import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -40,10 +38,11 @@ class MainActivity : Activity() {
     internal lateinit var colors: PhoneColors
     internal lateinit var ble: BleSyncClient
     internal val clock = Handler(Looper.getMainLooper())
-    internal val refreshToday = Runnable { if (tab == 0) render(keepScroll = true, animate = false) }
+    internal val refreshToday = Runnable { if (tab == 1) render(keepScroll = true, animate = false) }
+    // Tab 0 = 课表 (default), Tab 1 = 今日, Tab 2 = 更多
     internal var tab = 0
     internal var week = 1
-    internal var mergeImport = false
+    internal var weekScrollY = -1 // -1 means auto-scroll to current time on first render
     internal var documentSemester: String? = null
     internal var pendingPhotoSemesterId: String? = null
     internal var pendingPhotoCourseId: String? = null
@@ -52,7 +51,8 @@ class MainActivity : Activity() {
     internal var busy = false
 
     private lateinit var content: FrameLayout
-    private lateinit var dock: LinearLayout
+    private lateinit var navBar: LinearLayout
+    private var activeWeekGrid: WeekGridView? = null
     private var lastAutoDate: LocalDate = LocalDate.now()
     private var permissionAction: (() -> Unit)? = null
 
@@ -65,10 +65,10 @@ class MainActivity : Activity() {
         PhoneTheme.mode = state.themeMode
         colors = PhoneColors(this)
         ble = BleSyncClient(this)
-        tab = savedInstanceState?.getInt("tab") ?: 0
+        tab = (savedInstanceState?.getInt("tab") ?: 0).coerceIn(0, 2)
         week = savedInstanceState?.getInt("week") ?: currentWeek().coerceIn(1, maxWeeks())
+        weekScrollY = savedInstanceState?.getInt("weekScrollY") ?: -1
         lastAutoDate = LocalDate.now()
-        mergeImport = savedInstanceState?.getBoolean("merge") ?: false
         documentSemester = savedInstanceState?.getString("documentSemester")
         pendingPhotoSemesterId = savedInstanceState?.getString("pendingPhotoSemesterId")
         pendingPhotoCourseId = savedInstanceState?.getString("pendingPhotoCourseId")
@@ -76,27 +76,31 @@ class MainActivity : Activity() {
         pendingCaptureFileName = savedInstanceState?.getString("pendingCaptureFileName")
 
         content = FrameLayout(this)
-        dock = LinearLayout(this).apply {
+        navBar = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            background = rounded(colors.glassDock, 32, colors.rim)
-            elevation = dp(10).toFloat()
-            setPadding(dp(8), dp(7), dp(8), dp(7))
+            setBackgroundColor(colors.barBackground)
         }
-        val root = FrameLayout(this).apply {
+        val navDivider = View(this).apply { setBackgroundColor(colors.border) }
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             background = ambientCanvas(colors)
-            addView(content, FrameLayout.LayoutParams(-1, -1))
-            addView(dock, FrameLayout.LayoutParams(-1, dp(66), Gravity.BOTTOM).apply {
-                marginStart = dp(16)
-                marginEnd = dp(16)
-                bottomMargin = dp(12)
-            })
+            addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(navDivider, LinearLayout.LayoutParams(-1, 1))
+            addView(navBar, LinearLayout.LayoutParams(-1, -2))
             setOnApplyWindowInsetsListener { view, insets ->
                 if (Build.VERSION.SDK_INT >= 30) {
                     val safe = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-                    view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+                    view.setPadding(safe.left, safe.top, safe.right, 0)
+                    navBar.setPadding(0, dp(4), 0, dp(4) + safe.bottom)
                 } else {
-                    view.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop,
-                        insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+                    view.setPadding(
+                        insets.systemWindowInsetLeft,
+                        insets.systemWindowInsetTop,
+                        insets.systemWindowInsetRight,
+                        0,
+                    )
+                    navBar.setPadding(0, dp(4), 0, dp(4) + insets.systemWindowInsetBottom)
                 }
                 insets
             }
@@ -122,7 +126,7 @@ class MainActivity : Activity() {
             window.navigationBarColor = Color.TRANSPARENT
         }
         root.requestApplyInsets()
-        render(animate = true)
+        render(animate = false)
     }
 
     override fun onResume() {
@@ -134,10 +138,11 @@ class MainActivity : Activity() {
         }
         PhoneAlarm.reschedule(this)
         updateAllWidgets(this)
-        if (tab != 2) render(keepScroll = true, animate = false)
+        render(keepScroll = true, animate = false)
     }
 
     override fun onPause() {
+        activeWeekGrid?.let { weekScrollY = it.currentScrollY() }
         clock.removeCallbacks(refreshToday)
         super.onPause()
     }
@@ -149,9 +154,10 @@ class MainActivity : Activity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        activeWeekGrid?.let { weekScrollY = it.currentScrollY() }
         outState.putInt("tab", tab)
         outState.putInt("week", week)
-        outState.putBoolean("merge", mergeImport)
+        outState.putInt("weekScrollY", weekScrollY)
         outState.putString("documentSemester", documentSemester)
         outState.putString("pendingPhotoSemesterId", pendingPhotoSemesterId)
         outState.putString("pendingPhotoCourseId", pendingPhotoCourseId)
@@ -172,7 +178,7 @@ class MainActivity : Activity() {
         val action = permissionAction
         permissionAction = null
         if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) action?.invoke()
-        else message("未获得权限，可在系统设置中授权")
+        else message("未获权限，请到系统设置开启")
     }
 
     internal fun maxWeeks() = state.active.totalWeeks.coerceIn(1, 30)
@@ -180,13 +186,19 @@ class MainActivity : Activity() {
     internal fun currentWeek(date: LocalDate = LocalDate.now()) =
         ScheduleEngine.weekNumber(LocalDate.parse(state.active.startDate), date)
 
+    internal fun formatWeekLabel(wk: Int = currentWeek()): String = when {
+        wk <= 0 -> "未开学"
+        wk > maxWeeks() -> "已结课"
+        else -> "第${wk}周"
+    }
+
     internal fun message(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
 
     internal fun commit(next: PhoneState, redraw: Boolean = true): Boolean {
         try {
             PhoneStore.save(this, next)
-        } catch (error: Exception) {
-            message("保存失败：${error.localizedMessage.orEmpty()}")
+        } catch (_: Exception) {
+            message("保存失败")
             return false
         }
         state = next
@@ -202,7 +214,8 @@ class MainActivity : Activity() {
     internal fun selectSemester(next: PhoneState): Boolean {
         if (!commit(next, redraw = false)) return false
         week = currentWeek().coerceIn(1, maxWeeks())
-        render(keepScroll = true, animate = false)
+        weekScrollY = -1
+        render(keepScroll = false, animate = false)
         return true
     }
 
@@ -210,15 +223,6 @@ class MainActivity : Activity() {
         if (state.themeMode == mode) return
         PhoneTheme.mode = mode
         if (commit(state.copy(themeMode = mode), redraw = false)) recreate()
-    }
-
-    internal fun cycleQuickTheme() {
-        val next = when (state.themeMode) {
-            "light" -> "dark"
-            "dark" -> "light"
-            else -> if (isNightMode()) "light" else "dark"
-        }
-        switchThemeMode(next)
     }
 
     internal fun hasWeekend(days: Set<Int> = state.active.visibleDays): Boolean = 6 in days || 7 in days
@@ -229,21 +233,31 @@ class MainActivity : Activity() {
         return updateSemester(state.active.copy(visibleDays = nextDays))
     }
 
-    internal fun render(keepScroll: Boolean = false, animate: Boolean = true, slideDir: Int = 0) {
+    internal fun render(keepScroll: Boolean = false, animate: Boolean = false, slideDir: Int = 0) {
         clock.removeCallbacks(refreshToday)
+        activeWeekGrid?.let { weekScrollY = it.currentScrollY() }
         val scrollY = if (keepScroll) (content.getChildAt(0) as? ScrollView)?.scrollY ?: 0 else 0
+        activeWeekGrid = null
         content.removeAllViews()
-        renderFloatingDock(animateSelected = animate)
-        if (tab == 1) {
-            val page = weekPage()
+        renderNavBar()
+        if (tab == 0) {
+            val (page, gridView) = weekPageWithGrid()
+            activeWeekGrid = gridView
             content.addView(page)
-            if (animate) page.animatePageEnter(directionX = slideDir)
+            if (keepScroll && weekScrollY >= 0) {
+                gridView.restoreScrollY(weekScrollY)
+            } else if (weekScrollY >= 0) {
+                gridView.restoreScrollY(weekScrollY)
+            } else {
+                gridView.scrollToNowIfNeeded()
+            }
+            if (animate && slideDir != 0) page.animatePageSlide(slideDir)
             return
         }
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            val gutter = if (resources.configuration.screenWidthDp >= 600) 32 else 20
-            setPadding(dp(gutter), dp(18), dp(gutter), dp(104))
+            val gutter = if (resources.configuration.screenWidthDp >= 600) 28 else 16
+            setPadding(dp(gutter), dp(12), dp(gutter), dp(24))
         }
         val scroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
@@ -252,124 +266,72 @@ class MainActivity : Activity() {
         }
         content.addView(scroll)
         when (tab) {
-            0 -> todayPage(body, animate)
-            2 -> coursesPage(body, animate)
-            3 -> morePage(body, animate)
+            1 -> todayPage(body)
+            2 -> morePage(body)
         }
-        if (animate) scroll.animatePageEnter()
         if (scrollY != 0) scroll.post { scroll.scrollTo(0, scrollY) }
     }
 
-    private fun renderFloatingDock(animateSelected: Boolean) {
-        dock.removeAllViews()
+    private fun renderNavBar() {
+        navBar.removeAllViews()
         val items = listOf(
-            Triple("今日", R.drawable.ic_tab_today, 0),
-            Triple("周课表", R.drawable.ic_tab_week, 1),
-            Triple("课程", R.drawable.ic_tab_courses, 2),
-            Triple("更多", R.drawable.ic_tab_more, 3),
+            Triple("课表", R.drawable.ic_tab_week, 0),
+            Triple("今日", R.drawable.ic_tab_today, 1),
+            Triple("更多", R.drawable.ic_tab_more, 2),
         )
         for ((title, iconRes, index) in items) {
             val active = tab == index
-            val pill = LinearLayout(this).apply {
+            val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                background = if (active) rounded(colors.accentSoft, 22, colors.rim) else null
-                setPadding(dp(4), dp(4), dp(4), dp(4))
+                background = glassRipple(Color.TRANSPARENT, 12)
+                setPadding(dp(8), dp(6), dp(8), dp(4))
+                minimumHeight = dp(52)
                 addView(ImageView(context).apply {
                     setImageResource(iconRes)
                     setColorFilter(if (active) colors.accent else colors.muted)
                 }, LinearLayout.LayoutParams(dp(22), dp(22)))
-                addView(label(title, 11.5f, if (active) colors.accent else colors.muted, bold = true).apply {
+                addView(label(title, 11f, if (active) colors.accent else colors.muted, bold = active).apply {
                     gravity = Gravity.CENTER
                     setPadding(0, dp(2), 0, 0)
                 })
-                attachSpringPress()
                 setOnClickListener {
                     if (tab != index) {
-                        if (index == 1) week = currentWeek().coerceIn(1, maxWeeks())
                         tab = index
-                        render(animate = true)
-                    } else if (index == 1) {
-                        val real = currentWeek().coerceIn(1, maxWeeks())
-                        if (week != real) {
-                            val dir = if (real > week) 1 else -1
-                            week = real
-                            render(animate = true, slideDir = dir)
+                        render(animate = false)
+                    } else if (index == 0) {
+                        val targetNow = currentWeek().coerceIn(1, maxWeeks())
+                        if (week != targetNow) {
+                            val dir = if (targetNow > week) 1 else -1
+                            week = targetNow
+                            render(keepScroll = true, animate = true, slideDir = dir)
+                        } else {
+                            activeWeekGrid?.scrollToNowIfNeeded(force = true)
                         }
+                    } else {
+                        (content.getChildAt(0) as? ScrollView)?.smoothScrollTo(0, 0)
                     }
                 }
             }
-            if (active && animateSelected) {
-                pill.scaleX = 0.88f
-                pill.scaleY = 0.88f
-                pill.animate().scaleX(1f).scaleY(1f).setDuration(240L)
-                    .setInterpolator(OvershootInterpolator(1.8f)).start()
-            }
-            dock.addView(pill, LinearLayout.LayoutParams(0, -1, 1f).apply {
-                marginStart = dp(2)
-                marginEnd = dp(2)
-            })
+            navBar.addView(item, LinearLayout.LayoutParams(0, -2, 1f))
         }
     }
 
     internal fun courseDetails(course: CourseItem) = listOf(
-        "${formatMin(course.startMin)} – ${formatMin(course.endMin)}", course.room, course.teacher,
-    ).filter(String::isNotBlank).joinToString("  ·  ")
+        "${formatMin(course.startMin)}–${formatMin(course.endMin)}",
+        course.room,
+        course.teacher,
+    ).filter(String::isNotBlank).joinToString(" · ")
 
-    internal fun LinearLayout.timelineCard(
-        course: CourseItem,
-        subtitle: String,
-        showName: Boolean = true,
-        staggerIndex: Int = -1,
-        onClick: (() -> Unit)? = null,
-        bottomRightView: View? = null,
+    internal fun editCourse(
+        course: CourseItem?,
+        initialWeekday: Int = 1,
+        initialStartMin: Int? = null,
+        initialEndMin: Int? = null,
+        presetName: String = "",
+        presetTeacher: String = "",
+        presetColor: Int? = null,
     ) {
-        val accentColor = colors.courseAccent(course.color)
-        val card = LinearLayout(this@MainActivity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = glassRipple(colors.glass, 22, colors.rim)
-            elevation = dp(if (colors.night) 0 else 2).toFloat()
-            clipToOutline = true
-            isFocusable = true
-            attachSpringPress()
-            setOnClickListener { (onClick ?: { editCourse(course) }).invoke() }
-            addView(View(context).apply {
-                background = rounded(accentColor, 3)
-            }, LinearLayout.LayoutParams(dp(5), dp(42)).apply {
-                marginStart = dp(14)
-                topMargin = dp(14)
-                bottomMargin = dp(14)
-            })
-            val info = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(14), dp(15), dp(if (bottomRightView != null) 10 else 16), dp(15))
-                if (showName) {
-                    addView(label(course.name, 18.5f, colors.ink, bold = true).apply {
-                        maxLines = 2
-                        ellipsize = TextUtils.TruncateAt.END
-                    })
-                }
-                addView(label(subtitle, 14.5f, if (showName) colors.muted else colors.ink, bold = !showName).apply {
-                    setPadding(0, if (showName) dp(5) else 0, 0, 0)
-                    fontFeatureSettings = "tnum"
-                })
-            }
-            addView(info, LinearLayout.LayoutParams(0, -2, 1f))
-            if (bottomRightView != null) {
-                addView(bottomRightView, LinearLayout.LayoutParams(-2, -2).apply {
-                    gravity = Gravity.BOTTOM
-                    marginEnd = dp(12)
-                    bottomMargin = dp(11)
-                    topMargin = dp(11)
-                })
-            }
-        }
-        if (staggerIndex >= 0) card.animateStagger(staggerIndex)
-        addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
-    }
-
-    internal fun editCourse(course: CourseItem?, photoWeek: Int = currentWeek().coerceIn(1, maxWeeks())) {
         val semester = state.active
         val delete: (() -> Unit)? = course?.let { item ->
             {
@@ -377,45 +339,55 @@ class MainActivity : Activity() {
                 updateSemester(semester.copy(courses = semester.courses.filterNot { it.id == item.id }))
             }
         }
-        val photoCount = course?.let {
-            CoursePhotoStore.photosForOccurrence(
-                this, semester.id, it, photoWeek, semester.courses, state.mergeSameNameCourses,
-            ).size
-        } ?: 0
         CourseEditorDialog.show(
             activity = this,
             periods = semester.periods,
             course = course,
+            initialWeekday = initialWeekday,
+            initialStartMin = initialStartMin,
+            initialEndMin = initialEndMin,
+            presetName = presetName,
+            presetTeacher = presetTeacher,
             totalWeeks = semester.totalWeeks,
-            defaultColor = nextDistinctCourseColor(semester.courses),
-            photoActionLabel = course?.let {
-                if (photoCount > 0) "第${photoWeek}周照片备注（$photoCount 张）" else "第${photoWeek}周照片备注（拍照 / 相册导入）"
-            },
-            onPhotoAction = course?.let { item ->
-                { openCoursePhotosSheet(item, photoWeek) }
-            },
+            defaultColor = presetColor ?: nextDistinctCourseColor(semester.courses, presetName),
             onDelete = delete,
         ) { item ->
-            val courses = if (course == null) semester.courses + item
-                else semester.courses.map { if (it.id == item.id) item else it }
+            val courses = if (course == null) {
+                semester.courses + item
+            } else {
+                val colorChanged = item.color != course.color
+                semester.courses.map {
+                    when {
+                        it.id == item.id -> item
+                        colorChanged && state.mergeSameNameCourses && it.name.trim() == item.name.trim() ->
+                            it.copy(color = item.color)
+                        else -> it
+                    }
+                }
+            }
             updateSemester(semester.copy(courses = courses))
         }
     }
 
-    internal fun <T> background(status: String, task: () -> T, success: (T) -> Unit) =
-        backgroundWithProgress(status, { task() }, success)
+    internal fun <T> background(
+        status: String,
+        task: () -> T,
+        title: String = "请稍候",
+        success: (T) -> Unit,
+    ) = backgroundWithProgress(status, { task() }, title = title, success = success)
 
     internal fun <T> backgroundWithProgress(
         initial: String,
         task: ((String) -> Unit) -> T,
+        title: String = "请稍候",
         success: (T) -> Unit,
     ) {
         if (busy) {
-            message("请等待当前操作完成")
+            message("请稍候")
             return
         }
         busy = true
-        val progress = glassProgressSheet(initial)
+        val progress = glassProgressSheet(initial, title = title)
         Thread {
             val result = runCatching {
                 task { text ->
@@ -423,10 +395,12 @@ class MainActivity : Activity() {
                 }
             }
             runOnUiThread {
+                busy = false
+                progress.dismiss()
                 if (!isDestroyed && !isFinishing) {
-                    busy = false
-                    progress.dismiss()
-                    result.fold(success) { message("操作失败：${it.localizedMessage.orEmpty()}") }
+                    result.fold(success) { err ->
+                        message(err.localizedMessage?.takeIf { it.isNotBlank() } ?: "操作失败")
+                    }
                 }
             }
         }.start()

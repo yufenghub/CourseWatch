@@ -5,13 +5,13 @@ import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
+import android.text.TextUtils
 import android.view.Gravity
-import android.view.MotionEvent
 import android.view.View
 import android.view.animation.DecelerateInterpolator
-import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -31,23 +31,33 @@ internal fun Context.isNightMode(): Boolean = when (PhoneTheme.mode) {
 internal fun Context.dp(value: Int): Int = (resources.displayMetrics.density * value).roundToInt()
 
 internal val weekdayNames = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
+internal val weekdayShortNames = listOf("一", "二", "三", "四", "五", "六", "日")
 
 internal val coursePalette = listOf(
-    "海蓝" to 0xff0a84ff.toInt(),
-    "翠玉" to 0xff10b981.toInt(),
-    "暖珊瑚" to 0xfff97316.toInt(),
-    "星紫" to 0xff8b5cf6.toInt(),
-    "粉霞" to 0xffec4899.toInt(),
-    "冰青" to 0xff06b6d4.toInt(),
-    "金珀" to 0xffeab308.toInt(),
-    "靛青" to 0xff4f46e5.toInt(),
-    "绯红" to 0xffef4444.toInt(),
-    "青柠" to 0xff84cc16.toInt(),
-    "湖青" to 0xff14b8a6.toInt(),
-    "琥珀棕" to 0xffd97706.toInt(),
+    "蓝色" to 0xff2563eb.toInt(),
+    "绿色" to 0xff059669.toInt(),
+    "橙色" to 0xffea580c.toInt(),
+    "紫色" to 0xff7c3aed.toInt(),
+    "粉色" to 0xffdb2777.toInt(),
+    "青色" to 0xff0891b2.toInt(),
+    "黄色" to 0xffca8a04.toInt(),
+    "深蓝" to 0xff4338ca.toInt(),
+    "红色" to 0xffdc2626.toInt(),
+    "草绿" to 0xff65a30d.toInt(),
+    "湖蓝" to 0xff0d9488.toInt(),
+    "棕色" to 0xffb45309.toInt(),
 )
 
-/** Pick a distinct default color for a new course: reuse same-name color if present, else pick least-used palette color. */
+/** Blend [fg] over [bg] at [ratio] (0f..1f) into an opaque ARGB color. */
+internal fun blendOpaque(bg: Int, fg: Int, ratio: Float): Int {
+    val t = ratio.coerceIn(0f, 1f)
+    val inv = 1f - t
+    val r = (Color.red(bg) * inv + Color.red(fg) * t).roundToInt().coerceIn(0, 255)
+    val g = (Color.green(bg) * inv + Color.green(fg) * t).roundToInt().coerceIn(0, 255)
+    val b = (Color.blue(bg) * inv + Color.blue(fg) * t).roundToInt().coerceIn(0, 255)
+    return Color.rgb(r, g, b)
+}
+
 internal fun nextDistinctCourseColor(existing: List<com.owc.shared.CourseItem>, courseName: String = ""): Int {
     val trimmed = courseName.trim()
     if (trimmed.isNotEmpty()) {
@@ -59,11 +69,6 @@ internal fun nextDistinctCourseColor(existing: List<com.owc.shared.CourseItem>, 
     return coursePalette.minByOrNull { (_, color) -> counts[color] ?: 0 }?.second ?: coursePalette.first().second
 }
 
-/**
- * Auto-assign distinct palette colors by course name (same-name courses share one color).
- * When [recolorAll] is true, assigns fresh distinct palette colors regardless of source colors.
- * When [existing] is non-empty (merge import), reuses matching course colors and picks least-used colors for new names.
- */
 internal fun assignDistinctCourseColors(
     courses: List<com.owc.shared.CourseItem>,
     recolorAll: Boolean = false,
@@ -106,59 +111,55 @@ internal fun assignDistinctCourseColors(
 
 internal class PhoneColors(context: Context) {
     val night = context.isNightMode()
-    // HarmonyOS-inspired airy aurora backdrop
-    val bgTop = if (night) 0xff060d17.toInt() else 0xffe7f2fc.toInt()
-    val bgMid = if (night) 0xff0b1523.toInt() else 0xfff3f7fc.toInt()
-    val bgBottom = if (night) 0xff080f1a.toInt() else 0xffedf0fa.toInt()
-    val background = bgMid
 
-    // Translucent liquid-glass surfaces + specular rims
-    val glass = if (night) 0x26d8ecff.toInt() else 0xd4ffffff.toInt()
-    val glassSolid = if (night) 0xf0131e2c.toInt() else 0xf5ffffff.toInt()
-    val glassAlt = if (night) 0x1fd8ecff.toInt() else 0xa6eef4fb.toInt()
-    val glassDock = if (night) 0xd9101a28.toInt() else 0xe6ffffff.toInt()
-    val rim = if (night) 0x389cd6ff.toInt() else 0xf2ffffff.toInt()
-    val border = if (night) 0x269cd6ff.toInt() else 0x240f2b4d.toInt()
-    val gridLine = if (night) 0x1c9cd6ff.toInt() else 0x1a0f2b4d.toInt()
+    // Clean native HyperOS / iOS Calendar neutral canvas & surfaces
+    val background = if (night) 0xff000000.toInt() else 0xfff5f6f8.toInt()
+    val surface = if (night) 0xff14171e.toInt() else 0xffffffff.toInt()
+    val surfaceSubtle = if (night) 0xff1e222b.toInt() else 0xffeef1f5.toInt()
+    val barBackground = if (night) 0xff0c0e13.toInt() else 0xffffffff.toInt()
+    val breakBandBg = if (night) 0xff0d1016.toInt() else 0xfff5f6f8.toInt()
 
-    // Typography & accents
-    val surface = glassSolid
-    val ink = if (night) 0xfff1f7ff.toInt() else 0xff0f1d2e.toInt()
-    val muted = if (night) 0xff8fa7bf.toInt() else 0xff5a6f87.toInt()
-    val accent = if (night) 0xff38bdf8.toInt() else 0xff0a84ff.toInt()
-    val accentEnd = if (night) 0xff22d3ee.toInt() else 0xff00b4d8.toInt()
-    val onAccent = if (night) 0xff041e2e.toInt() else Color.WHITE
-    val accentSoft = if (night) 0x3338bdf8.toInt() else 0x220a84ff.toInt()
-    val warnSoft = if (night) 0x33fbbf24.toInt() else 0x29f59e0b.toInt()
-    val warnInk = if (night) 0xfffbbf24.toInt() else 0xffb45309.toInt()
+    val border = if (night) 0xff222732.toInt() else 0xffe8ecf2.toInt()
+    val gridLine = if (night) 0xff1c202a.toInt() else 0xffeaedf2.toInt()
+
+    // Crisp typography & restrained single accent
+    val ink = if (night) 0xfff3f4f6.toInt() else 0xff111827.toInt()
+    val muted = if (night) 0xff8b94a5.toInt() else 0xff6b7280.toInt()
+    val accent = if (night) 0xff3b82f6.toInt() else 0xff1677ff.toInt()
+    val onAccent = Color.WHITE
+    val accentSoft = if (night) 0x293b82f6 else 0x161677ff
     val danger = if (night) 0xfff87171.toInt() else 0xffdc2626.toInt()
-    val dangerSoft = if (night) 0x2ef87171.toInt() else 0x1fdc2626.toInt()
-    val nowLine = if (night) 0xfffb7185.toInt() else 0xffe11d48.toInt()
-
-    val heroStart = if (night) 0xff0d3c61.toInt() else 0xff0a84ff.toInt()
-    val heroMid = if (night) 0xff0e4d69.toInt() else 0xff1697f3.toInt()
-    val heroEnd = if (night) 0xff0d2c47.toInt() else 0xff00b4d8.toInt()
+    val dangerSoft = if (night) 0x26f87171 else 0x18dc2626
+    val nowLine = if (night) 0xfff43f5e.toInt() else 0xffe11d48.toInt()
+    val todayColumnBg = if (night) 0x0f3b82f6 else 0x0a1677ff
 
     fun courseAccent(color: Int) = if (color == 0) accent else color or 0xff000000.toInt()
 
-    fun courseGlass(color: Int): Int {
+    /** Solid soft-tinted course tile background (no muddy alpha glass). */
+    fun courseTileBg(color: Int): Int {
         val tone = courseAccent(color)
-        val alpha = if (night) 0x44 else 0x2a
-        return (alpha shl 24) or (tone and 0x00ffffff)
+        return if (night) blendOpaque(0xff14171e.toInt(), tone, 0.28f)
+        else blendOpaque(Color.WHITE, tone, 0.14f)
     }
 
-    fun courseBorder(color: Int): Int {
+    /** Crisp readable title color harmonized with course tile background. */
+    fun courseTileText(color: Int): Int {
         val tone = courseAccent(color)
-        val alpha = if (night) 0x70 else 0x52
-        return (alpha shl 24) or (tone and 0x00ffffff)
+        return if (night) blendOpaque(Color.WHITE, tone, 0.22f)
+        else blendOpaque(0xff0f172a.toInt(), tone, 0.52f)
     }
 
-    fun courseMutedGlass(): Int = if (night) 0x1affffff else 0x160f1d2e
+    /** Room / secondary text color on course tile. */
+    fun courseTileSub(color: Int): Int {
+        val tone = courseAccent(color)
+        return if (night) blendOpaque(0xffd1d5db.toInt(), tone, 0.38f)
+        else blendOpaque(0xff334155.toInt(), tone, 0.65f)
+    }
+
+    fun courseMutedBg(): Int = if (night) 0xff161920.toInt() else 0xffeff1f5.toInt()
 }
 
-internal fun Context.ambientCanvas(colors: PhoneColors) = GradientDrawable(
-    GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(colors.bgTop, colors.bgMid, colors.bgBottom),
-)
+internal fun Context.ambientCanvas(colors: PhoneColors) = ColorDrawable(colors.background)
 
 internal fun Context.rounded(color: Int, radiusDp: Int, strokeColor: Int = 0, strokeDp: Int = 1) =
     GradientDrawable().apply {
@@ -167,35 +168,22 @@ internal fun Context.rounded(color: Int, radiusDp: Int, strokeColor: Int = 0, st
         if (strokeColor != 0) setStroke(dp(strokeDp).coerceAtLeast(1), strokeColor)
     }
 
-internal fun Context.glassDrawable(colors: PhoneColors, radiusDp: Int, solid: Boolean = false) =
-    GradientDrawable().apply {
-        setColor(if (solid) colors.glassSolid else colors.glass)
-        cornerRadius = dp(radiusDp).toFloat()
-        setStroke(dp(1).coerceAtLeast(1), colors.rim)
-    }
-
-internal fun Context.heroGlass(colors: PhoneColors, radiusDp: Int) = GradientDrawable(
-    GradientDrawable.Orientation.TL_BR, intArrayOf(colors.heroStart, colors.heroMid, colors.heroEnd),
-).apply {
-    cornerRadius = dp(radiusDp).toFloat()
-    setStroke(dp(1).coerceAtLeast(1), if (colors.night) 0x4580d8ff else 0x66ffffff)
+internal fun Context.topRounded(color: Int, radiusDp: Int) = GradientDrawable().apply {
+    setColor(color)
+    val r = dp(radiusDp).toFloat()
+    cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
 }
 
+internal fun Context.surfaceCardBg(colors: PhoneColors, radiusDp: Int = 16) =
+    rounded(colors.surface, radiusDp, colors.border)
+
 internal fun Context.glassRipple(fill: Int, radiusDp: Int, strokeColor: Int = 0): RippleDrawable {
-    val rippleColor = if (isNightMode()) 0x3367e8f9 else 0x200a84ff
+    val rippleColor = if (isNightMode()) 0x26ffffff else 0x16000000
     return RippleDrawable(
         ColorStateList.valueOf(rippleColor),
         rounded(fill, radiusDp, strokeColor),
         rounded(Color.WHITE, radiusDp),
     )
-}
-
-internal fun Context.gradientRipple(start: Int, end: Int, radiusDp: Int, strokeColor: Int = 0x55ffffff): RippleDrawable {
-    val bg = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(start, end)).apply {
-        cornerRadius = dp(radiusDp).toFloat()
-        if (strokeColor != 0) setStroke(dp(1).coerceAtLeast(1), strokeColor)
-    }
-    return RippleDrawable(ColorStateList.valueOf(0x38ffffff), bg, rounded(Color.WHITE, radiusDp))
 }
 
 internal fun Context.label(value: CharSequence, size: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
@@ -205,81 +193,88 @@ internal fun Context.label(value: CharSequence, size: Float, color: Int, bold: B
     if (bold) setTypeface(typeface, Typeface.BOLD)
 }
 
-internal fun View.attachSpringPress() {
-    setOnTouchListener { v, event ->
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN ->
-                v.animate().scaleX(0.965f).scaleY(0.965f).setDuration(80L).start()
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
-                v.animate().scaleX(1f).scaleY(1f).setDuration(170L)
-                    .setInterpolator(OvershootInterpolator(1.6f)).start()
-        }
-        false
-    }
-}
-
-internal fun View.animatePageEnter(directionX: Int = 0) {
-    alpha = 0f
-    if (directionX != 0) {
-        translationX = context.dp(directionX * 26).toFloat()
-        animate().alpha(1f).translationX(0f).setDuration(220L).setInterpolator(DecelerateInterpolator()).start()
-    } else {
-        translationY = context.dp(12).toFloat()
-        animate().alpha(1f).translationY(0f).setDuration(220L).setInterpolator(DecelerateInterpolator()).start()
-    }
-}
-
-internal fun View.animateStagger(index: Int) {
-    val capped = index.coerceAtMost(5)
-    alpha = 0f
-    translationY = context.dp(14).toFloat()
-    animate().alpha(1f).translationY(0f)
-        .setStartDelay(capped * 32L)
-        .setDuration(240L)
-        .setInterpolator(DecelerateInterpolator())
-        .start()
+internal fun View.animatePageSlide(directionX: Int) {
+    if (directionX == 0) return
+    alpha = 0.72f
+    translationX = context.dp(directionX * 22).toFloat()
+    animate().alpha(1f).translationX(0f).setDuration(150L).setInterpolator(DecelerateInterpolator()).start()
 }
 
 internal fun Context.pillButton(
-    text: String, colors: PhoneColors, primary: Boolean = true, danger: Boolean = false, click: () -> Unit,
+    text: String,
+    colors: PhoneColors,
+    primary: Boolean = true,
+    danger: Boolean = false,
+    compact: Boolean = false,
+    click: () -> Unit,
 ) = TextView(this).apply {
     this.text = text
-    textSize = 16f
+    textSize = if (compact) 13.5f else 15.5f
     setTypeface(typeface, Typeface.BOLD)
     gravity = Gravity.CENTER
+    maxLines = 1
+    ellipsize = TextUtils.TruncateAt.END
     setTextColor(when {
         danger -> colors.danger
         primary -> colors.onAccent
         else -> colors.accent
     })
     background = when {
-        danger -> glassRipple(colors.dangerSoft, 24, colors.border)
-        primary -> gradientRipple(colors.accent, colors.accentEnd, 24)
-        else -> glassRipple(colors.accentSoft, 24, colors.rim)
+        danger -> glassRipple(colors.dangerSoft, if (compact) 10 else 12)
+        primary -> glassRipple(colors.accent, if (compact) 10 else 12)
+        else -> glassRipple(colors.accentSoft, if (compact) 10 else 12)
     }
-    setPadding(dp(20), dp(12), dp(20), dp(12))
-    minHeight = dp(50)
+    setPadding(dp(if (compact) 10 else 16), dp(if (compact) 6 else 10), dp(if (compact) 10 else 16), dp(if (compact) 6 else 10))
+    minHeight = dp(if (compact) 40 else 46)
     isFocusable = true
-    attachSpringPress()
     setOnClickListener { click() }
 }
 
-internal fun Context.tonalButton(text: String, colors: PhoneColors, click: () -> Unit) =
-    pillButton(text, colors, primary = false, click = click)
+internal fun Context.tonalButton(
+    text: String,
+    colors: PhoneColors,
+    compact: Boolean = false,
+    click: () -> Unit,
+) = pillButton(text, colors, primary = false, compact = compact, click = click)
 
-internal fun Context.badgeChip(
-    text: String, bg: Int, fg: Int, stroke: Int = 0, click: (() -> Unit)? = null,
+internal fun Context.neutralButton(
+    text: String,
+    colors: PhoneColors,
+    compact: Boolean = false,
+    click: () -> Unit,
 ) = TextView(this).apply {
     this.text = text
-    textSize = 13.5f
+    textSize = if (compact) 13.5f else 15.5f
     setTypeface(typeface, Typeface.BOLD)
     gravity = Gravity.CENTER
+    maxLines = 1
+    ellipsize = TextUtils.TruncateAt.END
+    setTextColor(colors.ink)
+    background = glassRipple(colors.surfaceSubtle, if (compact) 10 else 12)
+    setPadding(dp(if (compact) 10 else 16), dp(if (compact) 6 else 10), dp(if (compact) 10 else 16), dp(if (compact) 6 else 10))
+    minHeight = dp(if (compact) 40 else 46)
+    isFocusable = true
+    setOnClickListener { click() }
+}
+
+internal fun Context.compactChip(
+    text: String,
+    bg: Int,
+    fg: Int,
+    stroke: Int = 0,
+    click: (() -> Unit)? = null,
+) = TextView(this).apply {
+    this.text = text
+    textSize = 13f
+    setTypeface(typeface, Typeface.BOLD)
+    gravity = Gravity.CENTER
+    maxLines = 1
+    ellipsize = TextUtils.TruncateAt.END
     setTextColor(fg)
-    background = if (click != null) glassRipple(bg, 16, stroke) else rounded(bg, 16, stroke)
-    setPadding(dp(12), dp(6), dp(12), dp(6))
+    background = if (click != null) glassRipple(bg, 10, stroke) else rounded(bg, 10, stroke)
+    setPadding(dp(10), dp(5), dp(10), dp(5))
     if (click != null) {
         isFocusable = true
-        attachSpringPress()
         setOnClickListener { click() }
     }
 }
@@ -296,12 +291,12 @@ internal class GlassSwitch(
     private val travel = context.dp(20).toFloat()
 
     init {
-        layoutParams = LinearLayout.LayoutParams(context.dp(48), context.dp(28))
-        addView(thumb, LayoutParams(context.dp(22), context.dp(22), Gravity.CENTER_VERTICAL).apply {
+        layoutParams = LinearLayout.LayoutParams(context.dp(46), context.dp(26))
+        addView(thumb, LayoutParams(context.dp(20), context.dp(20), Gravity.CENTER_VERTICAL).apply {
             marginStart = context.dp(3)
         })
-        thumb.background = context.rounded(Color.WHITE, 12)
-        thumb.elevation = context.dp(2).toFloat()
+        thumb.background = context.rounded(Color.WHITE, 10)
+        thumb.elevation = context.dp(1).toFloat()
         syncVisual(animate = false)
         setOnClickListener { toggle() }
     }
@@ -316,15 +311,13 @@ internal class GlassSwitch(
 
     private fun syncVisual(animate: Boolean) {
         background = if (isChecked) {
-            GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(colors.accent, colors.accentEnd)).apply {
-                cornerRadius = context.dp(14).toFloat()
-            }
+            context.rounded(colors.accent, 13)
         } else {
-            context.rounded(colors.glassAlt, 14, colors.border)
+            context.rounded(if (colors.night) 0xff2d3340.toInt() else 0xffd1d5db.toInt(), 13)
         }
         val targetX = if (isChecked) travel else 0f
         if (animate) {
-            thumb.animate().translationX(targetX).setDuration(180L)
+            thumb.animate().translationX(targetX).setDuration(150L)
                 .setInterpolator(DecelerateInterpolator()).start()
         } else {
             thumb.translationX = targetX
@@ -333,30 +326,28 @@ internal class GlassSwitch(
 }
 
 internal fun LinearLayout.sectionTitle(title: String, colors: PhoneColors) {
-    addView(context.label(title, 15f, colors.muted, bold = true).apply {
-        setPadding(context.dp(8), context.dp(22), context.dp(8), context.dp(9))
-        letterSpacing = 0.03f
+    addView(context.label(title, 13f, colors.muted, bold = true).apply {
+        setPadding(context.dp(6), context.dp(18), context.dp(6), context.dp(7))
     })
 }
 
 internal fun LinearLayout.cardGroup(colors: PhoneColors, build: LinearLayout.() -> Unit): LinearLayout {
     val card = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        background = context.glassDrawable(colors, 24)
-        elevation = context.dp(if (colors.night) 0 else 2).toFloat()
+        background = context.surfaceCardBg(colors, 16)
         clipToOutline = true
         build()
     }
-    addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = context.dp(6) })
+    addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = context.dp(4) })
     return card
 }
 
-internal fun LinearLayout.addDividerIfNeeded(colors: PhoneColors) {
+internal fun LinearLayout.addDividerIfNeeded(colors: PhoneColors, insetDp: Int = 16) {
     if (childCount > 0) {
         addView(View(context).apply { setBackgroundColor(colors.border) },
-            LinearLayout.LayoutParams(-1, context.dp(1).coerceAtLeast(1)).apply {
-                marginStart = context.dp(18)
-                marginEnd = context.dp(18)
+            LinearLayout.LayoutParams(-1, 1).apply {
+                marginStart = context.dp(insetDp)
+                marginEnd = context.dp(insetDp)
             })
     }
 }
@@ -366,6 +357,7 @@ internal fun LinearLayout.settingRow(
     colors: PhoneColors,
     subtitle: String? = null,
     trailing: String? = null,
+    trailingAccent: Boolean = false,
     danger: Boolean = false,
     click: () -> Unit,
 ) {
@@ -373,26 +365,34 @@ internal fun LinearLayout.settingRow(
     val row = LinearLayout(context).apply {
         gravity = Gravity.CENTER_VERTICAL
         background = context.glassRipple(Color.TRANSPARENT, 0)
-        setPadding(context.dp(18), context.dp(16), context.dp(16), context.dp(16))
-        minimumHeight = context.dp(60)
+        setPadding(context.dp(16), context.dp(14), context.dp(14), context.dp(14))
+        minimumHeight = context.dp(52)
         isFocusable = true
         setOnClickListener { click() }
         val textCol = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            addView(context.label(title, 16.5f, if (danger) colors.danger else colors.ink, bold = true))
+            addView(context.label(title, 15.5f, if (danger) colors.danger else colors.ink))
             if (!subtitle.isNullOrBlank()) {
-                addView(context.label(subtitle, 13.5f, colors.muted).apply {
-                    setPadding(0, context.dp(4), 0, 0)
+                addView(context.label(subtitle, 12.5f, colors.muted).apply {
+                    setPadding(0, context.dp(3), 0, 0)
                 })
             }
         }
         addView(textCol, LinearLayout.LayoutParams(0, -2, 1f))
         if (!trailing.isNullOrBlank()) {
-            addView(context.badgeChip(trailing, colors.glassAlt, colors.ink, colors.border),
-                LinearLayout.LayoutParams(-2, -2).apply { marginStart = context.dp(10) })
+            addView(context.label(
+                trailing,
+                14f,
+                if (trailingAccent) colors.accent else colors.muted,
+                bold = trailingAccent,
+            ).apply {
+                fontFeatureSettings = "tnum"
+                setPadding(context.dp(10), 0, 0, 0)
+            })
         }
-        addView(context.label("›", 21f, colors.muted, bold = true).apply {
-            setPadding(context.dp(8), 0, 0, 0)
+        addView(context.label("›", 19f, colors.muted).apply {
+            includeFontPadding = false
+            setPadding(context.dp(6), 0, 0, 0)
         })
     }
     addView(row, LinearLayout.LayoutParams(-1, -2))
@@ -410,19 +410,19 @@ internal fun LinearLayout.settingToggle(
     val row = LinearLayout(context).apply {
         gravity = Gravity.CENTER_VERTICAL
         background = context.glassRipple(Color.TRANSPARENT, 0)
-        setPadding(context.dp(18), context.dp(14), context.dp(16), context.dp(14))
-        minimumHeight = context.dp(60)
+        setPadding(context.dp(16), context.dp(12), context.dp(14), context.dp(12))
+        minimumHeight = context.dp(52)
         val textCol = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            addView(context.label(title, 16.5f, colors.ink, bold = true))
+            addView(context.label(title, 15.5f, colors.ink))
             if (!subtitle.isNullOrBlank()) {
-                addView(context.label(subtitle, 13.5f, colors.muted).apply {
-                    setPadding(0, context.dp(4), 0, 0)
+                addView(context.label(subtitle, 12.5f, colors.muted).apply {
+                    setPadding(0, context.dp(3), 0, 0)
                 })
             }
         }
         addView(textCol, LinearLayout.LayoutParams(0, -2, 1f))
-        addView(sw, LinearLayout.LayoutParams(context.dp(48), context.dp(28)).apply { marginStart = context.dp(10) })
+        addView(sw, LinearLayout.LayoutParams(context.dp(46), context.dp(26)).apply { marginStart = context.dp(10) })
         setOnClickListener { sw.toggle() }
     }
     addView(row, LinearLayout.LayoutParams(-1, -2))

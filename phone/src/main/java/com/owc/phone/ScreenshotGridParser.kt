@@ -116,12 +116,12 @@ object ScreenshotGridParser {
             val boxes = courseBoxes(raster, columns, rows, lines, projection)
             val courses = mutableListOf<PositionedCourse>()
             for ((index, box) in boxes.withIndex()) {
-                onProgress?.invoke("正在精细识别 ${index + 1}/${boxes.size}…")
+                onProgress?.invoke("识别中 ${index + 1}/${boxes.size}")
                 val overview = parseReadings(lines.filter { inside(box.rect, it.box) }, box)
                 val detailed = parseReadings(cropLines(recognizer, bitmap, raster.toOriginal(box.rect)), box)
                 val readings = verifyReadings(detailed, overview).ifEmpty {
                     if (box.color == 0) emptyList()
-                    else listOf(Reading("识别课程 ${index + 1}", "", "", "", null))
+                    else listOf(Reading("未命名课程 ${index + 1}", "", "", "", null))
                 }
                 for (reading in readings) {
                     val span = reading.span ?: (box.startRow..box.endRow)

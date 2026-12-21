@@ -45,6 +45,7 @@ data class PhoneState(
     val mergeSameNameCourses: Boolean = true,
     val lastWatchAddress: String = "",
     val lastWatchName: String = "",
+    val quickCameraTap: Boolean = false,
 ) {
     val active: Semester get() = semesters.first { it.id == activeId }
 }
@@ -162,6 +163,7 @@ object PhoneStore {
             root.optBoolean("mergeSameNameCourses", true),
             root.optString("lastWatchAddress", ""),
             root.optString("lastWatchName", ""),
+            root.optBoolean("quickCameraTap", false),
         )
     }
 
@@ -177,6 +179,7 @@ object PhoneStore {
             put("mergeSameNameCourses", state.mergeSameNameCourses)
             if (state.lastWatchAddress.isNotBlank()) put("lastWatchAddress", state.lastWatchAddress)
             if (state.lastWatchName.isNotBlank()) put("lastWatchName", state.lastWatchName)
+            put("quickCameraTap", state.quickCameraTap)
             val settings = toWatchPayload(state).copy(courses = emptyList())
             put("preferences", JSONObject(ScheduleCodec.toJson(settings)))
             put("semesters", JSONArray(state.semesters.map { semester ->
@@ -214,17 +217,17 @@ object PhoneStore {
             connection.connectTimeout = 8000
             connection.readTimeout = 8000
             if (connection.responseCode != HttpURLConnection.HTTP_OK) {
-                throw IOException("节假日数据不可用（HTTP ${connection.responseCode}）")
+                throw IOException("获取节假日失败，请稍后重试")
             }
             val content = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             val days = JSONObject(content).getJSONArray("days")
-            require(days.length() > 0) { "节假日数据为空" }
+            require(days.length() > 0) { "暂无该年节假日数据" }
             val holidays = linkedSetOf<String>()
             val workdays = linkedSetOf<String>()
             for (i in 0 until days.length()) {
                 val day = days.getJSONObject(i)
                 val date = LocalDate.parse(day.getString("date"))
-                require(date.year == year) { "节假日年份不匹配" }
+                require(date.year == year) { "节假日数据异常" }
                 (if (day.getBoolean("isOffDay")) holidays else workdays).add(date.toString())
             }
             return holidays to workdays
