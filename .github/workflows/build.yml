@@ -53,6 +53,7 @@ jobs:
       - name: Verify APK signatures & stage versioned filenames
         id: stage
         run: |
+          set -euo pipefail
           VERSION=$(grep -m1 'versionName' phone/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
           TAG="${{ github.event.inputs.release_tag }}"
           if [[ -z "$TAG" && "${{ github.ref_type }}" == "tag" ]]; then
@@ -62,14 +63,17 @@ jobs:
           mkdir -p dist
           cp phone/build/outputs/apk/release/phone-release.apk "dist/OWC-phone-${LABEL}.apk"
           cp watch/build/outputs/apk/release/watch-release.apk "dist/OWC-watch-${LABEL}.apk"
+          ls -lh dist/
 
-          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
-          "$APKSIGNER" verify --print-certs "dist/OWC-phone-${LABEL}.apk" | grep -E 'Signer #1 certificate SHA-256'
-          "$APKSIGNER" verify --print-certs "dist/OWC-watch-${LABEL}.apk" | grep -E 'Signer #1 certificate SHA-256'
+          APKSIGNER=$(find -L "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -maxdepth 2 -type f -name apksigner | sort -V | tail -n 1)
+          echo "Using apksigner: $APKSIGNER"
+          echo "=== Phone APK ==="
+          "$APKSIGNER" verify --print-certs "dist/OWC-phone-${LABEL}.apk"
+          echo "=== Watch APK ==="
+          "$APKSIGNER" verify --print-certs "dist/OWC-watch-${LABEL}.apk"
 
           echo "label=$LABEL" >> "$GITHUB_OUTPUT"
           echo "release_tag=$TAG" >> "$GITHUB_OUTPUT"
-          ls -lh dist/
 
       - name: Clean up keystore
         if: always()
