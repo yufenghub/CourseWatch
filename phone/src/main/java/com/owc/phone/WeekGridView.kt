@@ -693,9 +693,9 @@ class WeekGridView(
                                 setTextColor(colors.accent)
                                 gravity = Gravity.CENTER
                                 background = GradientDrawable().apply {
-                                    setColor(colors.accentSoft)
+                                    setColor(this@WeekGridView.colors.accentSoft)
                                     cornerRadius = context.dp(8).toFloat()
-                                    setStroke(context.dp(1).coerceAtLeast(1), colors.accent, context.dp(4).toFloat(), context.dp(3).toFloat())
+                                    setStroke(context.dp(1).coerceAtLeast(1), this@WeekGridView.colors.accent, context.dp(4).toFloat(), context.dp(3).toFloat())
                                 }
                                 setOnClickListener {
                                     clearEmptyHighlight()
@@ -761,7 +761,7 @@ class WeekGridView(
                             setColor(bgFill)
                             cornerRadius = context.dp(8).toFloat()
                             if (!activeThisWeek) {
-                                setStroke(hairline, colors.border, context.dp(3).toFloat(), context.dp(2).toFloat())
+                                setStroke(hairline, this@WeekGridView.colors.border, context.dp(3).toFloat(), context.dp(2).toFloat())
                             }
                         }
                         val tileRipple = RippleDrawable(
